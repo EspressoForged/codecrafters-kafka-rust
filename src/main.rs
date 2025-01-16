@@ -30,6 +30,9 @@ async fn main() -> Result<()> {
                     }
                     Ok(bytes_read) => {
                        println!("received {} bytes", bytes_read);
+
+                       let buf = [0, 0, 0, 0, 0, 0, 0, 7];
+                       let _ = stream.write_all(&buf).await;
                    }
                     Err(e) => {
                         println!("error: {}", e);
