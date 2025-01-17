@@ -140,6 +140,9 @@ async fn main() -> Result<()> {
                                     response.error_code = 35;
                                 } else {
                                     response.api_keys.push((18, 0, 4, 0));
+
+                                    response.api_keys.push((75, 0, 0, 0));
+                                    
                                     response.message_size = (7 * response.api_keys.len() + 12) as i32;
                                 }
                                 out_buf = Vec::from(response);
