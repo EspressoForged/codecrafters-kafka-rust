@@ -107,7 +107,9 @@ async fn main() -> Result<()> {
                     //    println!("{:?}", request_header);
                     //    println!("{:?}", rdr);
 
-                       let response = ApiVersionsResponseV4::new(request_header.correlation_id);
+                       let mut response = ApiVersionsResponseV4::new(request_header.correlation_id);
+                       response.error_code = 35;
+                       
                        let out_buf = Vec::from(response);
                        let _ = stream.write_all(&out_buf).await;
                     }
