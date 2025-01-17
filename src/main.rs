@@ -6,6 +6,77 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::task;
 use anyhow::{Result, Context};
 
+use std::io::{Cursor, Read, Write};
+use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
+
+#[derive(Clone, Debug)]
+pub struct RequestHeaderV2 {
+    pub message_size: i32,
+    pub request_api_key: i16,
+    pub request_api_version: i16,
+    pub correlation_id: i32,
+    pub client_id: Option<String>,
+    // TAG_BUFFER: ???,
+}
+
+impl From<&mut Cursor<&[u8]>> for RequestHeaderV2 {
+    fn from(rdr: &mut Cursor<&[u8]>) -> Self {
+        // let mut rdr = Cursor::new(buf);
+        let message_size = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+        let request_api_key = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
+        let request_api_version = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
+        let correlation_id = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+
+        let client_id_len = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
+        let client_id = if client_id_len >= 0 {
+            let mut client_id_buffer = Vec::new();
+                for _ in 0..client_id_len {
+                    client_id_buffer.push(ReadBytesExt::read_u8(rdr).unwrap());
+                }
+            Some(String::from_utf8(client_id_buffer).unwrap())
+        } else {
+            None
+        };
+
+        RequestHeaderV2 {
+            message_size,
+            request_api_key,
+            request_api_version,
+            correlation_id,
+            client_id,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ApiVersionsResponseV4 {
+    pub message_size: i32,
+    pub correlation_id: i32,
+    pub error_code: i16,
+
+}
+
+impl ApiVersionsResponseV4 {
+    fn new(correlation_id: i32) -> ApiVersionsResponseV4 {
+        ApiVersionsResponseV4 {
+            message_size: 0,
+            correlation_id,
+            error_code: 0,
+        }
+    }
+}
+
+impl From<ApiVersionsResponseV4> for Vec<u8> {
+    fn from(val: ApiVersionsResponseV4) -> Self { 
+        let mut output = Vec::new();
+
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.message_size).unwrap();
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.correlation_id).unwrap();
+        WriteBytesExt::write_i16::<BigEndian>(&mut output, val.error_code).unwrap();
+
+        output
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -31,9 +102,15 @@ async fn main() -> Result<()> {
                     Ok(bytes_read) => {
                        println!("received {} bytes", bytes_read);
 
-                       let buf = [0, 0, 0, 0, 0, 0, 0, 7];
-                       let _ = stream.write_all(&buf).await;
-                   }
+                       let mut rdr = Cursor::new(&buffer[..bytes_read]);
+                       let request_header = RequestHeaderV2::from(&mut rdr);
+                    //    println!("{:?}", request_header);
+                    //    println!("{:?}", rdr);
+
+                       let response = ApiVersionsResponseV4::new(request_header.correlation_id);
+                       let out_buf = Vec::from(response);
+                       let _ = stream.write_all(&out_buf).await;
+                    }
                     Err(e) => {
                         println!("error: {}", e);
                         break;
