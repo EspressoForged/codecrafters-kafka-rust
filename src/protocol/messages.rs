@@ -16,7 +16,6 @@ impl From<&mut Cursor<&[u8]>> for RequestHeaderV2 {
         let request_api_key = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
         let request_api_version = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
         let correlation_id = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
-
         let client_id_len = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
         let client_id = if client_id_len >= 0 {
             let mut client_id_buffer = Vec::new();
@@ -98,18 +97,150 @@ impl From<ApiVersionsResponseV4> for Vec<u8> {
     }
 }
 
-// #[derive(Clone, Debug)]
-// pub struct DescribeTopicPartitionsRequestV0 {
-//     header: RequestHeaderV2,
-//     topics: Vec<String>,
-//     response_partition_limit: i32,
-//     cursor: (String, i32),
-// }
+#[derive(Clone, Debug)]
+pub struct DescribeTopicPartitionsRequestV0Body {
+    pub topics: Vec<String>,
+    pub response_partition_limit: i32,
+    pub cursor: Option<NextCursorStruct>,
+}
 
-// #[derive(Clone, Debug)]
-// pub struct DescribeTopicPartitionsResponseV0 {
-//     header: ResponseHeaderV1,
-//     throttle_time_ms: i32,
-//     topics: Vec<(i16, String, Vec<u8>, i8, (i16, i32, i32, i32, i32, i32, i32, i32, i32), i32)>,
-//     next_cursor: (String, i32),
-// }
+impl DescribeTopicPartitionsRequestV0Body {
+    pub fn new() -> Self {
+        Self {
+            topics: Vec::new(),
+            response_partition_limit: 0,
+            cursor: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct DescribeTopicPartitionsRequestV0 {
+    pub header: RequestHeaderV2,
+    pub body: DescribeTopicPartitionsRequestV0Body,
+}
+
+impl From<&RequestHeaderV2> for DescribeTopicPartitionsRequestV0 {
+    fn from(header: &RequestHeaderV2) -> Self {
+        Self {
+            header: header.clone(),
+            body: DescribeTopicPartitionsRequestV0Body::new(),
+        }
+    }
+}
+
+impl From<&mut Cursor<&[u8]>> for DescribeTopicPartitionsRequestV0Body {
+    fn from(rdr: &mut Cursor<&[u8]>) -> Self {
+        let _ = ReadBytesExt::read_i8(rdr).unwrap();    // TAG_BUFFER
+        let num_topics = ReadBytesExt::read_i8(rdr).unwrap();    // topics array length + 1
+        let mut topics = Vec::new();
+        for _ in 0..num_topics - 1 {
+            let topic_name_len = ReadBytesExt::read_i8(rdr).unwrap();
+            let mut topic_name = Vec::new();
+            for _ in 0..topic_name_len - 1 {
+                topic_name.push(ReadBytesExt::read_u8(rdr).unwrap());
+            }
+            topics.push(String::from_utf8(topic_name).unwrap());
+            let _ = ReadBytesExt::read_i8(rdr).unwrap();    // TAG_BUFFER
+        }
+        let response_partition_limit = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+        let cursor_len = ReadBytesExt::read_i8(rdr).unwrap();
+        println!("cursor len: {}", cursor_len);
+        let cursor = if cursor_len <= 0 {
+            None
+        } else {
+            // None
+            unimplemented!()
+        };
+        DescribeTopicPartitionsRequestV0Body {
+            topics,
+            response_partition_limit,
+            cursor,
+        }
+    }
+}
+
+
+#[derive(Clone, Debug)]
+pub struct PartitionStruct {
+    pub error_code: i16,
+    pub partition_index: i32,
+    pub leader_id: i32,
+    pub leader_epoch: i32,
+    pub replica_nodes: i32,
+    pub isr_nodes: i32,
+    pub eligible_leader_replicas: i32,
+    pub last_know_elr: i32,
+    pub offline_replicas: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct TopicStruct {
+    pub error_code: i16,
+    pub name: String,
+    pub topic_id: Vec<i8>,
+    pub is_internal: i8,
+    pub partitions: Vec<PartitionStruct>,
+    pub topic_authorized_operations: i32,
+}
+
+impl From<TopicStruct> for Vec<u8> {
+    fn from(val: TopicStruct) -> Self { 
+        let mut output = Vec::new();
+        WriteBytesExt::write_i16::<BigEndian>(&mut output, val.error_code).unwrap();
+        WriteBytesExt::write_i8(&mut output, 1 + val.name.len() as i8).unwrap();
+        for b in val.name.bytes() {
+            WriteBytesExt::write_i8(&mut output, b as i8).unwrap();
+        }
+        for b in val.topic_id {
+            WriteBytesExt::write_i8(&mut output, b).unwrap();
+        }
+        WriteBytesExt::write_i8(&mut output, val.is_internal).unwrap();
+        WriteBytesExt::write_i8(&mut output, 1 + val.partitions.len() as i8).unwrap();
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.topic_authorized_operations).unwrap();
+        output
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct NextCursorStruct {
+    pub topic_name: String,
+    pub partition_index: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct DescribeTopicPartitionsResponseV0 {
+    pub header: ResponseHeaderV1,
+    pub throttle_time_ms: i32,
+    pub topics: Vec<TopicStruct>,
+    pub next_cursor: Vec<NextCursorStruct>,
+}
+
+impl DescribeTopicPartitionsResponseV0 {
+    pub fn new(correlation_id: i32) -> Self {
+        Self {
+            header: ResponseHeaderV1::new(correlation_id),
+            throttle_time_ms: 0,
+            topics: Vec::new(),
+            next_cursor: Vec::new(),
+        }
+    }
+}
+
+impl From<DescribeTopicPartitionsResponseV0> for Vec<u8> {
+    fn from(val: DescribeTopicPartitionsResponseV0) -> Self { 
+        let mut output = Vec::from(val.header);
+        WriteBytesExt::write_i8(&mut output, 0).unwrap();    // TAG_BUFFER
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.throttle_time_ms).unwrap();
+        WriteBytesExt::write_i8(&mut output, (val.topics.len() as i8) + 1).unwrap();
+        for topic in val.topics {
+            output.append(&mut Vec::<u8>::from(topic));
+        }
+        WriteBytesExt::write_i8(&mut output, 0).unwrap();    // TAG_BUFFER
+
+        // HACK
+        WriteBytesExt::write_i8(&mut output, -1).unwrap();
+        WriteBytesExt::write_i8(&mut output, 0).unwrap();
+        output
+    }
+}

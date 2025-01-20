@@ -4,14 +4,19 @@
 use tokio::net::TcpListener;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::task;
+
 use anyhow::{Result, Context};
 
 use std::io::{Cursor, Read, Write};
+
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 
 pub mod protocol;
+use crate::protocol::handlers::*;
 use crate::protocol::messages::*;
 
+const API_VERSIONS_REQUEST: i16 = 18;
+const DESCRIBE_TOPIC_PARTITIONS_REQUEST: i16 = 75;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -38,35 +43,17 @@ async fn main() -> Result<()> {
                         let mut rdr = Cursor::new(&buffer[..bytes_read]);
                         let request_header = RequestHeaderV2::from(&mut rdr);
                         // println!("{:?}", request_header);
+                        // println!("{:?}", rdr);
                         
-                        let mut out_buf = Vec::new();
-                        match request_header.request_api_key {
-                            18 => {
-                                let client_sw_version_len = ReadBytesExt::read_i16::<BigEndian>(&mut rdr).unwrap();
-                                let _ = if client_sw_version_len >= 0 {
-                                    let mut client_sw_version_id_buffer = Vec::new();
-                                        for _ in 0..client_sw_version_len {
-                                            client_sw_version_id_buffer.push(ReadBytesExt::read_u8(&mut rdr).unwrap());
-                                        }
-                                    Some(String::from_utf8(client_sw_version_id_buffer).unwrap())
-                                } else {
-                                    None
-                                };
-                                // println!("{:?}", client_sw_version_id);
-                                // println!("{:?}", rdr);
-
-                                let mut response = ApiVersionsResponseV4::new(request_header.correlation_id);
-                                if request_header.request_api_version > 4 || request_header.request_api_version < 0 {
-                                    response.error_code = 35;
-                                } else {
-                                    response.api_keys.push((18, 0, 4));
-                                    response.api_keys.push((75, 0, 0));
-                                    response.header.message_size = (7 * response.api_keys.len() + 12) as i32;
-                                }
-                                out_buf = Vec::from(response);
+                        let out_buf = match request_header.request_api_key {
+                            API_VERSIONS_REQUEST => {
+                                handle_api_versions_request(&request_header, &mut rdr)
                             },
-                            _ => {}
-                        }
+                            DESCRIBE_TOPIC_PARTITIONS_REQUEST => {
+                                handle_describe_topic_partitions_request(&request_header, &mut rdr)
+                            },
+                            _ => { unimplemented!() }
+                        };
                         let _ = stream.write_all(&out_buf).await;
                     }
                     Err(e) => {
