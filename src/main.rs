@@ -1,11 +1,11 @@
 // src/main.rs
 #![allow(unused_imports)]
 
-use tokio::net::TcpListener;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 use tokio::task;
 
-use anyhow::{Result, Context};
+use anyhow::{Context, Result};
 
 use std::io::{Cursor, Read, Write};
 
@@ -44,15 +44,17 @@ async fn main() -> Result<()> {
                         let request_header = RequestHeaderV2::from(&mut rdr);
                         // println!("{:?}", request_header);
                         // println!("{:?}", rdr);
-                        
+
                         let out_buf = match request_header.request_api_key {
                             API_VERSIONS_REQUEST => {
                                 handle_api_versions_request(&request_header, &mut rdr)
-                            },
+                            }
                             DESCRIBE_TOPIC_PARTITIONS_REQUEST => {
                                 handle_describe_topic_partitions_request(&request_header, &mut rdr)
-                            },
-                            _ => { unimplemented!() }
+                            }
+                            _ => {
+                                unimplemented!()
+                            }
                         };
                         let _ = stream.write_all(&out_buf).await;
                     }
