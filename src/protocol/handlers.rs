@@ -3,7 +3,8 @@ use std::io::{Cursor, Read, Write};
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 
 use crate::{
-    ApiVersionsResponseV4, DescribeTopicPartitionsRequestV0, DescribeTopicPartitionsRequestV0Body,
+    protocol::traits::BigEndianSerializable, ApiVersionsResponseV4,
+    DescribeTopicPartitionsRequestV0, DescribeTopicPartitionsRequestV0Body,
     DescribeTopicPartitionsResponseV0, RequestHeaderV2, ResponseHeaderV1, TopicStruct,
 };
 
@@ -66,4 +67,27 @@ pub fn handle_describe_topic_partitions_request(
     let mut output = Vec::from(response);
     output[3] = (output.len() - 4) as u8;
     output
+}
+
+pub fn handle_fetch_request(request_header: &RequestHeaderV2, _rdr: &mut Cursor<&[u8]>) -> Vec<u8> {
+    // println!("rh: {:?}", request_header);
+    // println!("rdr: {:?}", rdr);
+    // println!("{:")
+    let mut response_header = ResponseHeaderV1::new(request_header.correlation_id);
+    let mut response_body = Vec::new();
+    response_body.push(0); // tagged fields
+    response_body.append(&mut vec![0, 0, 0, 0]); // throttle time
+    response_body.append(&mut Vec::from([0, 0])); // error code
+    response_body.append(&mut Vec::from([0, 0, 0, 0])); // session id
+
+    response_body.push(0 + 1); // tagged responses
+    response_body.push(0); // tagged fields
+
+    response_header.message_size = 4 + response_body.len() as i32;
+    // println!("sz: {}\trb: {}", request_header.message_size, response_body.len());
+    let mut response = Vec::from(response_header);
+    response.append(&mut response_body);
+    // println!("len: {} \tresponse: {:2x?}", response.len(), response);
+
+    response
 }

@@ -72,6 +72,7 @@ dependencies = [
  "anyhow",
  "bincode",
  "byteorder",
+ "bytes",
  "hex-literal",
  "serde",
  "tokio",

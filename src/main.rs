@@ -15,6 +15,7 @@ pub mod protocol;
 use crate::protocol::handlers::*;
 use crate::protocol::messages::*;
 
+const FETCH_REQUEST: i16 = 1;
 const API_VERSIONS_REQUEST: i16 = 18;
 const DESCRIBE_TOPIC_PARTITIONS_REQUEST: i16 = 75;
 
@@ -52,6 +53,7 @@ async fn main() -> Result<()> {
                             DESCRIBE_TOPIC_PARTITIONS_REQUEST => {
                                 handle_describe_topic_partitions_request(&request_header, &mut rdr)
                             }
+                            FETCH_REQUEST => handle_fetch_request(&request_header, &mut rdr),
                             _ => {
                                 unimplemented!()
                             }
