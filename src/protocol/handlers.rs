@@ -69,18 +69,66 @@ pub fn handle_describe_topic_partitions_request(
     output
 }
 
-pub fn handle_fetch_request(request_header: &RequestHeaderV2, _rdr: &mut Cursor<&[u8]>) -> Vec<u8> {
-    // println!("rh: {:?}", request_header);
+pub fn handle_fetch_request(request_header: &RequestHeaderV2, rdr: &mut Cursor<&[u8]>) -> Vec<u8> {
+    println!("rh: {:?}", request_header);
+    println!("rdr: {:?}", rdr);
+
+    let _ = ReadBytesExt::read_u8(rdr).unwrap();
+    let _max_wait_ms = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+    let _min_bytes = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+    let _max_bytes = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+    let _isolation_level = ReadBytesExt::read_u8(rdr).unwrap();
+    let session_id = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+    let _session_epoch = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+    let num_topics = ReadBytesExt::read_u8(rdr).unwrap().saturating_sub(1);
+    println!("nt: {num_topics}");
+    let mut topic_responses = Vec::new();
+    for _ in 0..num_topics {
+        let topic_id = ReadBytesExt::read_u128::<BigEndian>(rdr).unwrap();
+        let partition_count = ReadBytesExt::read_u8(rdr).unwrap().saturating_sub(1);
+        for _ in 0..partition_count {
+            let _partition = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+            let _current_leader_epoch = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+            let _fetch_offset = ReadBytesExt::read_i64::<BigEndian>(rdr).unwrap();
+            let _last_fetched_epoch = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+            let _log_start_offset = ReadBytesExt::read_i64::<BigEndian>(rdr).unwrap();
+            let _partition_max_bytes = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+            let _ = ReadBytesExt::read_u8(rdr).unwrap(); 
+        }
+        let _ = ReadBytesExt::read_u8(rdr).unwrap();
+        topic_responses.append(&mut Vec::from(topic_id.to_be_bytes()));
+        topic_responses.push(2);    // partitions
+        topic_responses.append(&mut vec![0, 0, 0, 0]); // index
+        topic_responses.append(&mut Vec::from(100i16.to_be_bytes())); // error code    
+        topic_responses.append(&mut vec![0, 0, 0, 0, 0, 0, 0, 0]);
+        topic_responses.append(&mut vec![0, 0, 0, 0, 0, 0, 0, 0]);
+        topic_responses.append(&mut vec![0, 0, 0, 0, 0, 0, 0, 0]);
+        topic_responses.push(0);
+        topic_responses.append(&mut vec![0, 0, 0, 0]);
+        topic_responses.push(1);
+        topic_responses.push(0);
+        topic_responses.push(0);
+
+        // topic_responses.push(0 + 1);    // partitions
+        // topic_responses.append(&mut vec![0, 0, 0, 0]); // partition index
+        // topic_responses.append(&mut Vec::from(100i16.to_be_bytes())); // error code    
+    }
+//         let correlation_id = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
     // println!("rdr: {:?}", rdr);
+
+
+
+
     // println!("{:")
     let mut response_header = ResponseHeaderV1::new(request_header.correlation_id);
     let mut response_body = Vec::new();
     response_body.push(0); // tagged fields
     response_body.append(&mut vec![0, 0, 0, 0]); // throttle time
     response_body.append(&mut Vec::from([0, 0])); // error code
-    response_body.append(&mut Vec::from([0, 0, 0, 0])); // session id
+    response_body.append(&mut Vec::from(session_id.to_be_bytes())); // session id
 
-    response_body.push(0 + 1); // tagged responses
+    response_body.push(num_topics + 1); // tagged responses
+    response_body.append(&mut topic_responses);
     response_body.push(0); // tagged fields
 
     response_header.message_size = 4 + response_body.len() as i32;
