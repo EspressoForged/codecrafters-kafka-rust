@@ -1,3 +1,5 @@
+// src/protocol/messages.rs
+
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 use std::io::{Cursor, Read, Write};
 
@@ -7,6 +9,12 @@ use serde::{Deserialize, Serialize};
 pub struct NullableString {
     pub length: i16,
     pub characters: Vec<u8>,
+}
+
+impl Default for NullableString {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl NullableString {
@@ -20,6 +28,10 @@ impl NullableString {
     pub fn len(&self) -> usize {
         2 + self.characters.len()
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -27,6 +39,12 @@ pub struct CompactString {
     pub length: i16,
     pub characters: Vec<u8>,
     pub tag: u8,
+}
+
+impl Default for CompactString {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CompactString {
@@ -40,6 +58,10 @@ impl CompactString {
 
     pub fn len(&self) -> usize {
         2 + self.characters.len() + 1
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 
@@ -152,6 +174,12 @@ pub struct DescribeTopicPartitionsRequestV0Body {
     pub topics: Vec<String>,
     pub response_partition_limit: i32,
     pub cursor: Option<NextCursorStruct>,
+}
+
+impl Default for DescribeTopicPartitionsRequestV0Body {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl DescribeTopicPartitionsRequestV0Body {

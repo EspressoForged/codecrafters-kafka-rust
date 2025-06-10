@@ -1,4 +1,25 @@
-use std::{collections::HashMap, fs::File, io::{self, Read}};
+// src/metadata.rs
+
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::{
+        self,
+        Read
+    },
+    path::PathBuf,
+};
+
+use thiserror::Error;
+
+#[derive(Error, Debug)]
+pub enum MetadataError {
+    #[error("Failed to open metadata file at {path}")]
+    OpenFile { path: PathBuf, #[source] source: io::Error },
+
+    #[error("Failed to read from metadata file at {path}")]
+    ReadFile { path: PathBuf, #[source] source: io::Error },
+}
 
 const METADATA_FILE_PATH: &str = "/tmp/kraft-combined-logs/__cluster_metadata-0/00000000000000000000.log";
 

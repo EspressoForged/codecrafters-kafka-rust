@@ -1,3 +1,5 @@
+// src/protocol/handlers.rs
+
 use std::io::{Cursor, Read, Write};
 
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
@@ -36,9 +38,7 @@ pub fn handle_api_versions_request(
         response.api_keys.push((1, 0, 16));
         response.header.message_size = (7 * response.api_keys.len() + 12) as i32;
     }
-    let output = Vec::from(response);
-
-    output
+    Vec::from(response)
 }
 
 pub fn handle_describe_topic_partitions_request(
@@ -70,8 +70,8 @@ pub fn handle_describe_topic_partitions_request(
 }
 
 pub fn handle_fetch_request(request_header: &RequestHeaderV2, rdr: &mut Cursor<&[u8]>) -> Vec<u8> {
-    println!("rh: {:?}", request_header);
-    println!("rdr: {:?}", rdr);
+    // println!("rh: {:?}", request_header);
+    // println!("rdr: {:?}", rdr);
 
     let _ = ReadBytesExt::read_u8(rdr).unwrap();
     let _max_wait_ms = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
@@ -81,7 +81,7 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, rdr: &mut Cursor<&
     let session_id = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
     let _session_epoch = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
     let num_topics = ReadBytesExt::read_u8(rdr).unwrap().saturating_sub(1);
-    println!("nt: {num_topics}");
+    // println!("nt: {num_topics}");
     let mut topic_responses = Vec::new();
     for _ in 0..num_topics {
         let topic_id = ReadBytesExt::read_u128::<BigEndian>(rdr).unwrap();
@@ -93,13 +93,13 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, rdr: &mut Cursor<&
             let _last_fetched_epoch = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
             let _log_start_offset = ReadBytesExt::read_i64::<BigEndian>(rdr).unwrap();
             let _partition_max_bytes = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
-            let _ = ReadBytesExt::read_u8(rdr).unwrap(); 
+            let _ = ReadBytesExt::read_u8(rdr).unwrap();
         }
         let _ = ReadBytesExt::read_u8(rdr).unwrap();
         topic_responses.append(&mut Vec::from(topic_id.to_be_bytes()));
-        topic_responses.push(2);    // partitions
+        topic_responses.push(2); // partitions
         topic_responses.append(&mut vec![0, 0, 0, 0]); // index
-        topic_responses.append(&mut Vec::from(100i16.to_be_bytes())); // error code    
+        topic_responses.append(&mut Vec::from(100i16.to_be_bytes())); // error code
         topic_responses.append(&mut vec![0, 0, 0, 0, 0, 0, 0, 0]);
         topic_responses.append(&mut vec![0, 0, 0, 0, 0, 0, 0, 0]);
         topic_responses.append(&mut vec![0, 0, 0, 0, 0, 0, 0, 0]);
@@ -111,13 +111,10 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, rdr: &mut Cursor<&
 
         // topic_responses.push(0 + 1);    // partitions
         // topic_responses.append(&mut vec![0, 0, 0, 0]); // partition index
-        // topic_responses.append(&mut Vec::from(100i16.to_be_bytes())); // error code    
+        // topic_responses.append(&mut Vec::from(100i16.to_be_bytes())); // error code
     }
-//         let correlation_id = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+    //         let correlation_id = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
     // println!("rdr: {:?}", rdr);
-
-
-
 
     // println!("{:")
     let mut response_header = ResponseHeaderV1::new(request_header.correlation_id);

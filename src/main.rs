@@ -1,19 +1,19 @@
 // src/main.rs
-#![allow(unused_imports)]
 
+// #![allow(unused_imports)]
+use std::io::{Cursor, Read, Write};
+
+use anyhow::{Context, Result};
+use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task;
 
-use anyhow::{Context, Result};
-
-use std::io::{Cursor, Read, Write};
-
-use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-
-pub mod protocol;
 use crate::protocol::handlers::*;
 use crate::protocol::messages::*;
+
+mod metadata;
+pub mod protocol;
 
 const FETCH_REQUEST: i16 = 1;
 const API_VERSIONS_REQUEST: i16 = 18;

@@ -1,7 +1,10 @@
+// src/protocol/traits.rs
+
+use std::result;
+
 use bincode::options;
 use bincode::{self, Options};
 use serde::{Deserialize, Serialize};
-use std::result;
 
 type Result<T> = result::Result<T, Box<dyn std::error::Error>>;
 
@@ -11,7 +14,7 @@ pub trait BigEndianSerializable {
 }
 
 pub trait BigEndianDeserializable: Sized {
-    fn from_vec_big_endian<'de>(buf: &'de Vec<u8>) -> Result<Self>;
+    fn from_vec_big_endian(buf: &[u8]) -> Result<Self>;
 }
 
 pub trait BigEndianBincode: BigEndianSerializable + BigEndianDeserializable {}
@@ -31,7 +34,7 @@ impl<T> BigEndianDeserializable for T
 where
     T: for<'de> Deserialize<'de>,
 {
-    fn from_vec_big_endian<'de>(buf: &'de Vec<u8>) -> Result<Self> {
+    fn from_vec_big_endian<'de>(buf: &[u8]) -> Result<Self> {
         let s = options().with_big_endian().deserialize(buf)?;
         Ok(s)
     }
@@ -44,6 +47,6 @@ pub fn to_big_endian<T: BigEndianSerializable>(item: &T) -> Result<Vec<u8>> {
     item.to_vec_big_endian()
 }
 
-pub fn from_big_endian<'de, T: BigEndianDeserializable>(buf: &'de Vec<u8>) -> Result<T> {
+pub fn from_big_endian<T: BigEndianDeserializable>(buf: &[u8]) -> Result<T> {
     T::from_vec_big_endian(buf)
 }
