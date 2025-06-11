@@ -3,11 +3,8 @@
 use std::{
     collections::HashMap,
     fs::File,
-    io::{
-        self,
-        Read
-    },
-    path::PathBuf,
+    io::{self, Read},
+    path::{Path, PathBuf},
 };
 
 use thiserror::Error;
@@ -15,13 +12,22 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 pub enum MetadataError {
     #[error("Failed to open metadata file at {path}")]
-    OpenFile { path: PathBuf, #[source] source: io::Error },
+    OpenFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
 
     #[error("Failed to read from metadata file at {path}")]
-    ReadFile { path: PathBuf, #[source] source: io::Error },
+    ReadFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
 }
 
-const METADATA_FILE_PATH: &str = "/tmp/kraft-combined-logs/__cluster_metadata-0/00000000000000000000.log";
+const METADATA_FILE_PATH: &str =
+    "/tmp/kraft-combined-logs/__cluster_metadata-0/00000000000000000000.log";
 
 #[derive(Clone, Debug, Default)]
 struct FeatureLevelRecord {
@@ -87,14 +93,24 @@ impl RecordBatch {
     }
 }
 
-pub fn read_metadata() {
-    let mut f = File::open(METADATA_FILE_PATH).expect("cannot open metadata file");
+pub fn read_metadata() -> Result<(), MetadataError> {
+    let path = Path::new(METADATA_FILE_PATH);
+
+    // Use `map_err` to convert the `std::io::Error` into our custom `MetadataError`.
+    // The `?` operator will then propagate the error.
+    let mut f = File::open(path).map_err(|e| MetadataError::OpenFile {
+        path: path.to_path_buf(),
+        source: e,
+    })?;
+
     let mut buffer = Vec::new();
+    f.read_to_end(&mut buffer)
+        .map_err(|e| MetadataError::ReadFile {
+            path: path.to_path_buf(),
+            source: e,
+        })?;
 
-    f.read_to_end(&mut buffer).expect("cannot read metadata file");
-
-
-    // println!("{:?}", buffer);
-
+    // In a real implementation, you would now parse the buffer.
+    // For now, we just successfully read it.
+    Ok(())
 }
-
