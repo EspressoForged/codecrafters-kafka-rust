@@ -1,126 +1,49 @@
-// src/protocol/messages.rs
-use std::io::{self, Cursor, Read, Write};
-
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
+use std::io::{Cursor, Read, Write};
 
-use crate::protocol::error::ProtocolError;
-use crate::protocol::traits::{Decodable, Encodable};
+use serde::{Deserialize, Serialize};
 
-// --- VarInt Helper Functions ---
-fn write_varint<W: Write>(mut value: i32, writer: &mut W) -> io::Result<usize> {
-    let mut bytes_written = 0;
-    loop {
-        let mut byte = (value & 0x7F) as u8;
-        value >>= 7;
-        if value != 0 {
-            byte |= 0x80;
-        }
-        writer.write_all(&[byte])?;
-        bytes_written += 1;
-        if value == 0 {
-            break;
-        }
-    }
-    Ok(bytes_written)
-}
-
-fn read_varint(reader: &mut Cursor<&[u8]>) -> io::Result<i32> {
-    let mut value = 0;
-    let mut shift = 0;
-    loop {
-        let byte = reader.read_u8()?;
-        value |= ((byte & 0x7F) as i32) << shift;
-        shift += 7;
-        if (byte & 0x80) == 0 {
-            break;
-        }
-    }
-    Ok(value)
-}
-
-// --- NullableString ---
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct NullableString {
-    pub characters: Option<String>,
+    pub length: i16,
+    pub characters: Vec<u8>,
 }
 
-impl Encodable for NullableString {
-    fn encode<W: Write>(&self, buf: &mut W, _version: i16) -> Result<(), ProtocolError> {
-        match &self.characters {
-            Some(s) => {
-                buf.write_i16::<BigEndian>(s.len() as i16)?;
-                buf.write_all(s.as_bytes())?;
-            }
-            None => {
-                buf.write_i16::<BigEndian>(-1)?;
-            }
+impl NullableString {
+    pub fn new() -> Self {
+        Self {
+            length: 0,
+            characters: Vec::new(),
         }
-        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        2 + self.characters.len()
     }
 }
 
-impl Decodable for NullableString {
-    fn decode(rdr: &mut Cursor<&[u8]>, _version: i16) -> Result<Self, ProtocolError> {
-        let length = rdr.read_i16::<BigEndian>()?;
-        if length == -1 {
-            return Ok(NullableString { characters: None });
-        }
-        if length < 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid string length").into());
-        }
-        let mut buffer = vec![0; length as usize];
-        rdr.read_exact(&mut buffer)?;
-        Ok(NullableString {
-            characters: Some(String::from_utf8(buffer)?),
-        })
-    }
-}
-
-// --- CompactString ---
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct CompactString {
-    pub characters: Option<String>,
+    pub length: i16,
+    pub characters: Vec<u8>,
+    pub tag: u8,
 }
 
-impl Encodable for CompactString {
-    fn encode<W: Write>(&self, buf: &mut W, _version: i16) -> Result<(), ProtocolError> {
-        match &self.characters {
-            Some(s) => {
-                write_varint((s.len() + 1) as i32, buf)?;
-                buf.write_all(s.as_bytes())?;
-            }
-            None => {
-                write_varint(0, buf)?;
-            }
+impl CompactString {
+    pub fn new() -> Self {
+        Self {
+            length: 1,
+            characters: Vec::new(),
+            tag: 0x00,
         }
-        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        2 + self.characters.len() + 1
     }
 }
 
-impl Decodable for CompactString {
-    fn decode(rdr: &mut Cursor<&[u8]>, _version: i16) -> Result<Self, ProtocolError> {
-        let len_plus_one = read_varint(rdr)?;
-        if len_plus_one == 0 {
-            return Ok(CompactString { characters: None });
-        }
-        if len_plus_one < 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Invalid compact string length",
-            )
-            .into());
-        }
-        let len = (len_plus_one - 1) as usize;
-        let mut buffer = vec![0; len];
-        rdr.read_exact(&mut buffer)?;
-        Ok(CompactString {
-            characters: Some(String::from_utf8(buffer)?),
-        })
-    }
-}
-
-// --- Message Structs ---
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct RequestHeaderV2 {
     pub message_size: i32,
     pub request_api_key: i16,
@@ -129,25 +52,42 @@ pub struct RequestHeaderV2 {
     pub client_id: NullableString,
 }
 
-impl Decodable for RequestHeaderV2 {
-    fn decode(rdr: &mut Cursor<&[u8]>, version: i16) -> Result<Self, ProtocolError> {
-        let message_size = rdr.read_i32::<BigEndian>()?;
-        let request_api_key = rdr.read_i16::<BigEndian>()?;
-        let request_api_version = rdr.read_i16::<BigEndian>()?;
-        let correlation_id = rdr.read_i32::<BigEndian>()?;
-        let client_id = NullableString::decode(rdr, version)?;
+impl From<&mut Cursor<&[u8]>> for RequestHeaderV2 {
+    fn from(rdr: &mut Cursor<&[u8]>) -> Self {
+        let message_size = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+        let request_api_key = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
+        let request_api_version = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
+        let correlation_id = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
 
-        Ok(RequestHeaderV2 {
+        let mut client_id = NullableString::new();
+        client_id.length = ReadBytesExt::read_i16::<BigEndian>(rdr).unwrap();
+        for _ in 0..client_id.length {
+            client_id
+                .characters
+                .push(ReadBytesExt::read_u8(rdr).unwrap());
+        }
+
+        RequestHeaderV2 {
             message_size,
             request_api_key,
             request_api_version,
             correlation_id,
             client_id,
-        })
+        }
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+pub struct ApiVersionsRequestV4 {
+    pub message_size: i32,
+    pub request_api_key: i16,
+    pub request_api_version: i16,
+    pub correlation_id: i32,
+    pub client_id: CompactString,
+    pub client_software_version: CompactString,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct ResponseHeaderV1 {
     pub message_size: i32,
     pub correlation_id: i32,
@@ -162,12 +102,12 @@ impl ResponseHeaderV1 {
     }
 }
 
-impl Encodable for ResponseHeaderV1 {
-    fn encode<W: Write>(&self, buf: &mut W, _version: i16) -> Result<(), ProtocolError> {
-        let total_size = 4 + self.message_size;
-        buf.write_i32::<BigEndian>(total_size)?;
-        buf.write_i32::<BigEndian>(self.correlation_id)?;
-        Ok(())
+impl From<ResponseHeaderV1> for Vec<u8> {
+    fn from(val: ResponseHeaderV1) -> Self {
+        let mut output = Vec::new();
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.message_size).unwrap();
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.correlation_id).unwrap();
+        output
     }
 }
 
@@ -190,105 +130,140 @@ impl ApiVersionsResponseV4 {
     }
 }
 
-impl Encodable for ApiVersionsResponseV4 {
-    fn encode<W: Write>(&self, buf: &mut W, version: i16) -> Result<(), ProtocolError> {
-        let mut body_buf = Vec::new();
-        body_buf.write_i16::<BigEndian>(self.error_code)?;
-        write_varint((self.api_keys.len() + 1) as i32, &mut body_buf)?;
-        for (api_key, min_ver, max_ver) in &self.api_keys {
-            body_buf.write_i16::<BigEndian>(*api_key)?;
-            body_buf.write_i16::<BigEndian>(*min_ver)?;
-            body_buf.write_i16::<BigEndian>(*max_ver)?;
-            write_varint(0, &mut body_buf)?;
+impl From<ApiVersionsResponseV4> for Vec<u8> {
+    fn from(val: ApiVersionsResponseV4) -> Self {
+        let mut output = Vec::from(val.header);
+        WriteBytesExt::write_i16::<BigEndian>(&mut output, val.error_code).unwrap();
+        WriteBytesExt::write_i8(&mut output, (val.api_keys.len() + 1) as i8).unwrap(); // num api_keys + 1
+        for api_key in val.api_keys {
+            WriteBytesExt::write_i16::<BigEndian>(&mut output, api_key.0).unwrap();
+            WriteBytesExt::write_i16::<BigEndian>(&mut output, api_key.1).unwrap();
+            WriteBytesExt::write_i16::<BigEndian>(&mut output, api_key.2).unwrap();
+            WriteBytesExt::write_i8(&mut output, 0).unwrap(); // TAG_BUFFER length
         }
-        body_buf.write_i32::<BigEndian>(self.throttle_time_ms)?;
-        write_varint(0, &mut body_buf)?;
-
-        let mut header = self.header.clone();
-        header.message_size = body_buf.len() as i32;
-
-        header.encode(buf, version)?;
-        buf.write_all(&body_buf)?;
-
-        Ok(())
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.throttle_time_ms).unwrap();
+        WriteBytesExt::write_i8(&mut output, 0).unwrap(); // TAG_BUFFER length
+        output
     }
 }
 
-// ---- DescribeTopicPartitions V0 Request ----
-#[derive(Clone, Debug, Default)]
-pub struct DescribeTopicPartitionsRequestV0Body {
-    pub topics: Vec<CompactString>,
-}
-
-impl Decodable for DescribeTopicPartitionsRequestV0Body {
-    fn decode(rdr: &mut Cursor<&[u8]>, version: i16) -> Result<Self, ProtocolError> {
-        let num_topics_plus_one = read_varint(rdr)?;
-        let num_topics = (num_topics_plus_one - 1) as usize;
-        let mut topics = Vec::with_capacity(num_topics);
-        for _ in 0..num_topics {
-            topics.push(CompactString::decode(rdr, version)?);
-        }
-        Ok(DescribeTopicPartitionsRequestV0Body { topics })
-    }
-}
-
-// ---- DescribeTopicPartitions V0 Response ----
 #[derive(Clone, Debug)]
-pub struct PartitionResponseV0 {
+pub struct DescribeTopicPartitionsRequestV0Body {
+    pub topics: Vec<String>,
+    pub response_partition_limit: i32,
+    pub cursor: Option<NextCursorStruct>,
+}
+
+impl DescribeTopicPartitionsRequestV0Body {
+    pub fn new() -> Self {
+        Self {
+            topics: Vec::new(),
+            response_partition_limit: 0,
+            cursor: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct DescribeTopicPartitionsRequestV0 {
+    pub header: RequestHeaderV2,
+    pub body: DescribeTopicPartitionsRequestV0Body,
+}
+
+impl From<&RequestHeaderV2> for DescribeTopicPartitionsRequestV0 {
+    fn from(header: &RequestHeaderV2) -> Self {
+        Self {
+            header: header.clone(),
+            body: DescribeTopicPartitionsRequestV0Body::new(),
+        }
+    }
+}
+
+impl From<&mut Cursor<&[u8]>> for DescribeTopicPartitionsRequestV0Body {
+    fn from(rdr: &mut Cursor<&[u8]>) -> Self {
+        let _ = ReadBytesExt::read_i8(rdr).unwrap(); // TAG_BUFFER
+        let num_topics = ReadBytesExt::read_i8(rdr).unwrap(); // topics array length + 1
+        let mut topics = Vec::new();
+        for _ in 0..num_topics - 1 {
+            let topic_name_len = ReadBytesExt::read_i8(rdr).unwrap();
+            let mut topic_name = Vec::new();
+            for _ in 0..topic_name_len - 1 {
+                topic_name.push(ReadBytesExt::read_u8(rdr).unwrap());
+            }
+            topics.push(String::from_utf8(topic_name).unwrap());
+            let _ = ReadBytesExt::read_i8(rdr).unwrap(); // TAG_BUFFER
+        }
+        let response_partition_limit = ReadBytesExt::read_i32::<BigEndian>(rdr).unwrap();
+        let cursor_len = ReadBytesExt::read_i8(rdr).unwrap();
+        println!("cursor len: {}", cursor_len);
+        let cursor = if cursor_len <= 0 {
+            None
+        } else {
+            // None
+            unimplemented!()
+        };
+        DescribeTopicPartitionsRequestV0Body {
+            topics,
+            response_partition_limit,
+            cursor,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PartitionStruct {
     pub error_code: i16,
     pub partition_index: i32,
     pub leader_id: i32,
     pub leader_epoch: i32,
-    pub replica_nodes: Vec<i32>,
-    pub isr_nodes: Vec<i32>,
+    pub replica_nodes: i32,
+    pub isr_nodes: i32,
+    pub eligible_leader_replicas: i32,
+    pub last_know_elr: i32,
+    pub offline_replicas: i32,
 }
 
-impl Encodable for PartitionResponseV0 {
-    fn encode<W: Write>(&self, buf: &mut W, _version: i16) -> Result<(), ProtocolError> {
-        buf.write_i16::<BigEndian>(self.error_code)?;
-        buf.write_i32::<BigEndian>(self.partition_index)?;
-        buf.write_i32::<BigEndian>(self.leader_id)?;
-        buf.write_i32::<BigEndian>(self.leader_epoch)?;
-        write_varint((self.replica_nodes.len() + 1) as i32, buf)?;
-        for node_id in &self.replica_nodes {
-            buf.write_i32::<BigEndian>(*node_id)?;
+#[derive(Clone, Debug)]
+pub struct TopicStruct {
+    pub error_code: i16,
+    pub name: String,
+    pub topic_id: Vec<i8>,
+    pub is_internal: i8,
+    pub partitions: Vec<PartitionStruct>,
+    pub topic_authorized_operations: i32,
+}
+
+impl From<TopicStruct> for Vec<u8> {
+    fn from(val: TopicStruct) -> Self {
+        let mut output = Vec::new();
+        WriteBytesExt::write_i16::<BigEndian>(&mut output, val.error_code).unwrap();
+        WriteBytesExt::write_i8(&mut output, 1 + val.name.len() as i8).unwrap();
+        for b in val.name.bytes() {
+            WriteBytesExt::write_i8(&mut output, b as i8).unwrap();
         }
-        write_varint((self.isr_nodes.len() + 1) as i32, buf)?;
-        for node_id in &self.isr_nodes {
-            buf.write_i32::<BigEndian>(*node_id)?;
+        for b in val.topic_id {
+            WriteBytesExt::write_i8(&mut output, b).unwrap();
         }
-        write_varint(0, buf)?;
-        Ok(())
+        WriteBytesExt::write_i8(&mut output, val.is_internal).unwrap();
+        WriteBytesExt::write_i8(&mut output, 1 + val.partitions.len() as i8).unwrap();
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.topic_authorized_operations)
+            .unwrap();
+        output
     }
 }
 
 #[derive(Clone, Debug)]
-pub struct TopicResponseV0 {
-    pub error_code: i16,
-    pub name: CompactString,
-    pub is_internal: bool,
-    pub partitions: Vec<PartitionResponseV0>,
-}
-
-impl Encodable for TopicResponseV0 {
-    fn encode<W: Write>(&self, buf: &mut W, version: i16) -> Result<(), ProtocolError> {
-        buf.write_i16::<BigEndian>(self.error_code)?;
-        self.name.encode(buf, version)?;
-        buf.write_u8(if self.is_internal { 1 } else { 0 })?;
-        write_varint((self.partitions.len() + 1) as i32, buf)?;
-        for partition in &self.partitions {
-            partition.encode(buf, version)?;
-        }
-        write_varint(0, buf)?;
-        Ok(())
-    }
+pub struct NextCursorStruct {
+    pub topic_name: String,
+    pub partition_index: i32,
 }
 
 #[derive(Clone, Debug)]
 pub struct DescribeTopicPartitionsResponseV0 {
     pub header: ResponseHeaderV1,
     pub throttle_time_ms: i32,
-    pub topics: Vec<TopicResponseV0>,
+    pub topics: Vec<TopicStruct>,
+    pub next_cursor: Vec<NextCursorStruct>,
 }
 
 impl DescribeTopicPartitionsResponseV0 {
@@ -297,190 +272,85 @@ impl DescribeTopicPartitionsResponseV0 {
             header: ResponseHeaderV1::new(correlation_id),
             throttle_time_ms: 0,
             topics: Vec::new(),
+            next_cursor: Vec::new(),
         }
     }
 }
 
-impl Encodable for DescribeTopicPartitionsResponseV0 {
-    fn encode<W: Write>(&self, buf: &mut W, version: i16) -> Result<(), ProtocolError> {
-        let mut body_buf = Vec::new();
-        body_buf.write_i32::<BigEndian>(self.throttle_time_ms)?;
-        write_varint((self.topics.len() + 1) as i32, &mut body_buf)?;
-        for topic in &self.topics {
-            topic.encode(&mut body_buf, version)?;
+impl From<DescribeTopicPartitionsResponseV0> for Vec<u8> {
+    fn from(val: DescribeTopicPartitionsResponseV0) -> Self {
+        let mut output = Vec::from(val.header);
+        WriteBytesExt::write_i8(&mut output, 0).unwrap(); // TAG_BUFFER
+        WriteBytesExt::write_i32::<BigEndian>(&mut output, val.throttle_time_ms).unwrap();
+        WriteBytesExt::write_i8(&mut output, (val.topics.len() as i8) + 1).unwrap();
+        for topic in val.topics {
+            output.append(&mut Vec::<u8>::from(topic));
         }
-        write_varint(0, &mut body_buf)?;
+        WriteBytesExt::write_i8(&mut output, 0).unwrap(); // TAG_BUFFER
 
-        let mut header = self.header.clone();
-        header.message_size = body_buf.len() as i32;
-
-        header.encode(buf, version)?;
-        buf.write_all(&body_buf)?;
-        Ok(())
+        // HACK
+        WriteBytesExt::write_i8(&mut output, -1).unwrap();
+        WriteBytesExt::write_i8(&mut output, 0).unwrap();
+        output
     }
 }
 
-// ---- Fetch V16 Request ----
-#[derive(Debug, Clone)]
-pub struct FetchPartitionV16 {
-    pub partition_index: i32,
-    pub fetch_offset: i64,
-    pub partition_max_bytes: i32,
-}
+#[cfg(test)]
+mod tests {
+    use traits::{BigEndianDeserializable, BigEndianSerializable};
 
-impl Decodable for FetchPartitionV16 {
-    fn decode(rdr: &mut Cursor<&[u8]>, _version: i16) -> Result<Self, ProtocolError> {
-        let partition_index = rdr.read_i32::<BigEndian>()?;
-        rdr.read_i32::<BigEndian>()?; // current_leader_epoch - unused
-        let fetch_offset = rdr.read_i64::<BigEndian>()?;
-        rdr.read_i64::<BigEndian>()?; // log_start_offset - unused
-        let partition_max_bytes = rdr.read_i32::<BigEndian>()?;
-        read_varint(rdr)?; // Skip tagged fields
-        Ok(Self {
-            partition_index,
-            fetch_offset,
-            partition_max_bytes,
-        })
+    use crate::protocol::traits;
+
+    use hex_literal::hex;
+
+    use super::*;
+
+    #[test]
+    fn test_nullable_string() {
+        let ns = NullableString {
+            length: 13,
+            characters: b"Hello, world!".iter().map(|c| *c).collect(),
+        };
+        println!("{:?}", ns);
+        assert_eq!(ns.len(), 15);
+
+        let ns_serialized_be = ns.to_vec_big_endian().unwrap();
+        // let ns_serialized_be = traits::to_big_endian(&ns).unwrap();
+        println!("{:?}", ns_serialized_be);
+
+        let nns = NullableString::from_vec_big_endian(&ns_serialized_be).unwrap();
+        println!("{:?}", nns);
+
+        let ns1 = NullableString {
+            length: -1,
+            characters: Vec::new(),
+        };
+        println!("{:?}", ns1);
+        assert_eq!(ns1.len(), 2);
+        let ns1_serialized_be = ns1.to_vec_big_endian().unwrap();
+        // let ns_serialized_be = traits::to_big_endian(&ns).unwrap();
+        println!("{:?}", ns1_serialized_be);
+
+        let nns1 = NullableString::from_vec_big_endian(&ns1_serialized_be).unwrap();
+        println!("{:?}", nns1);
     }
-}
 
-#[derive(Debug, Clone)]
-pub struct FetchTopicV16 {
-    pub topic_id: [u8; 16],
-    pub partitions: Vec<FetchPartitionV16>,
-}
+    #[test]
+    fn test_apiversions_request() {
+        let request_bytes0 = hex!("00 00 00 23 00 12 00 04 00 00 00 07 00 09 6b 61 66 6b 61 2d 63 6c 69 00 0a 6b 61 66 6b 61 2d 63 6c 69 04 30 2e 31 00 ");
+        // let response_bytes0 = hex!("00 00 00 1a 00 00 00 07 00 00 03 00 12 00 00 00 04 00 00 4b 00 00 00 00 00 00 00 00 00 00");
+        let rbv0 = request_bytes0.to_vec();
+        let header = RequestHeaderV2::from(&mut Cursor::new(&rbv0[..]));
+        println!("{:2x?}", header);
 
-impl Decodable for FetchTopicV16 {
-    fn decode(rdr: &mut Cursor<&[u8]>, version: i16) -> Result<Self, ProtocolError> {
-        let mut topic_id = [0u8; 16];
-        rdr.read_exact(&mut topic_id)?;
-
-        let num_partitions_plus_one = read_varint(rdr)?;
-        let num_partitions = (num_partitions_plus_one - 1) as usize;
-        let mut partitions = Vec::with_capacity(num_partitions);
-        for _ in 0..num_partitions {
-            partitions.push(FetchPartitionV16::decode(rdr, version)?);
+        // let rb0_vec = Vec::from(request_bytes0);
+        match ApiVersionsRequestV4::from_vec_big_endian(&request_bytes0.to_vec()) {
+            Ok(avr40) => {
+                println!("{:?}", avr40);
+            }
+            Err(e) => {
+                println!("{:?}", e);
+            }
         }
-
-        read_varint(rdr)?;
-        Ok(Self {
-            topic_id,
-            partitions,
-        })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct FetchRequestV16 {
-    pub max_wait_ms: i32,
-    pub min_bytes: i32,
-    pub max_bytes: i32,
-    pub topics: Vec<FetchTopicV16>,
-}
-
-impl Decodable for FetchRequestV16 {
-    fn decode(rdr: &mut Cursor<&[u8]>, version: i16) -> Result<Self, ProtocolError> {
-        rdr.read_i32::<BigEndian>()?; // replica_id - unused
-        let max_wait_ms = rdr.read_i32::<BigEndian>()?;
-        let min_bytes = rdr.read_i32::<BigEndian>()?;
-        let max_bytes = rdr.read_i32::<BigEndian>()?;
-        rdr.read_u8()?; // isolation_level - unused
-        rdr.read_i32::<BigEndian>()?; // session_id
-        rdr.read_i32::<BigEndian>()?; // session_epoch
-
-        let num_topics_plus_one = read_varint(rdr)?;
-        let num_topics = (num_topics_plus_one - 1) as usize;
-        let mut topics = Vec::with_capacity(num_topics);
-        for _ in 0..num_topics {
-            topics.push(FetchTopicV16::decode(rdr, version)?);
-        }
-
-        read_varint(rdr)?; // Forgotten topics - unused
-        read_varint(rdr)?; // Rack ID - unused
-        Ok(Self {
-            max_wait_ms,
-            min_bytes,
-            max_bytes,
-            topics,
-        })
-    }
-}
-
-// ---- Fetch V16 Response ----
-#[derive(Debug, Clone)]
-pub struct FetchablePartitionResponseV16 {
-    pub partition_index: i32,
-    pub error_code: i16,
-    pub high_watermark: i64,
-    pub record_set: Vec<u8>,
-}
-
-impl Encodable for FetchablePartitionResponseV16 {
-    fn encode<W: Write>(&self, buf: &mut W, _version: i16) -> Result<(), ProtocolError> {
-        buf.write_i16::<BigEndian>(self.error_code)?;
-        buf.write_i64::<BigEndian>(self.high_watermark)?;
-
-        if self.record_set.is_empty() {
-            write_varint(0, buf)?;
-        } else {
-            write_varint((self.record_set.len() + 1) as i32, buf)?;
-            buf.write_all(&self.record_set)?;
-        }
-
-        write_varint(0, buf)?;
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct FetchableTopicResponseV16 {
-    pub topic_id: [u8; 16],
-    pub partitions: Vec<FetchablePartitionResponseV16>,
-}
-
-impl Encodable for FetchableTopicResponseV16 {
-    fn encode<W: Write>(&self, buf: &mut W, version: i16) -> Result<(), ProtocolError> {
-        buf.write_all(&self.topic_id)?;
-
-        write_varint((self.partitions.len() + 1) as i32, buf)?;
-        for partition in &self.partitions {
-            partition.encode(buf, version)?;
-        }
-
-        write_varint(0, buf)?;
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct FetchResponseV16 {
-    pub header: ResponseHeaderV1,
-    pub throttle_time_ms: i32,
-    pub error_code: i16,
-    pub session_id: i32,
-    pub topics: Vec<FetchableTopicResponseV16>,
-}
-
-impl Encodable for FetchResponseV16 {
-    fn encode<W: Write>(&self, buf: &mut W, version: i16) -> Result<(), ProtocolError> {
-        let mut body_buf = Vec::new();
-        body_buf.write_i32::<BigEndian>(self.throttle_time_ms)?;
-        body_buf.write_i16::<BigEndian>(self.error_code)?;
-        body_buf.write_i32::<BigEndian>(self.session_id)?;
-
-        write_varint((self.topics.len() + 1) as i32, &mut body_buf)?;
-        for topic in &self.topics {
-            topic.encode(&mut body_buf, version)?;
-        }
-
-        write_varint(0, &mut body_buf)?;
-
-        let mut header = self.header.clone();
-        header.message_size = body_buf.len() as i32;
-
-        header.encode(buf, version)?;
-        buf.write_all(&body_buf)?;
-
-        Ok(())
     }
 }
