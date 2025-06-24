@@ -186,7 +186,8 @@ impl KafkaSerializable for CompactString {
 
 impl KafkaDeserializable for CompactString {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        let len_plus_one = u32::read(buf)?;
+        let len_plus_one = i8::read(buf)?;
+eprintln!("CS-> len_plus_one: {}", len_plus_one);
         if len_plus_one == 0 {
             return Err(KafkaError::InvalidCompactStringLength);
         }
@@ -227,6 +228,7 @@ impl KafkaSerializable for NullableString {
 
 impl KafkaDeserializable for NullableString {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
+eprintln!("ns::read");
         let len = i16::read(buf)?;
 
         if len == -1 {
@@ -289,6 +291,7 @@ where
         // let len_plus_one = 1 + u32::read(buf)?;
         // let len_plus_one = u32::read(buf)?;
         let len_plus_one = i8::read(buf)?;
+eprintln!("CA-> len_plus_one: {}", len_plus_one);
         if len_plus_one == 0 {
             return Err(KafkaError::InvalidArrayLength);
         }
@@ -379,7 +382,9 @@ impl KafkaSerializable for TaggedFields {
 
 impl KafkaDeserializable for TaggedFields {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        let num_tags = u32::read(buf)?;
+        // let num_tags = u32::read(buf)?;
+        let num_tags = i8::read(buf)?;
+eprintln!("TF-> num_tags: {}", num_tags);        
         let mut map = BTreeMap::new();
 
         for _ in 0..num_tags {
