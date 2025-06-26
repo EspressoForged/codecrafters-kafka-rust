@@ -15,7 +15,8 @@ pub mod tests;
 pub use error::KafkaError;
 pub use messages::{
     ApiVersionV4, ApiVersionsRequestV4, ApiVersionsResponseV4, DescribeTopicPartitionsRequestV2,
-    DescribeTopicPartitionsResponseV2, FetchRequestV16, FetchResponseV16, RequestHeaderV2, ResponseHeaderV0,
+    DescribeTopicPartitionsResponseV2, FetchRequestV16, FetchResponseV16, RequestHeaderV2,
+    ResponseHeaderV0,
 };
 pub use traits::{KafkaDeserializable, KafkaSerializable};
 pub use types::{

@@ -64,39 +64,36 @@ impl KafkaDeserializable for bool {
 // VARINT and UNSIGNED_VARINT (for i32/u32)
 //----------------------------------------------------------------//
 
-/// Implements UNSIGNED_VARINT serialization for u32. This is a building block for other types.
-impl KafkaSerializable for u32 {
+/// A wrapper struct to represent a UNSIGNED_VARINT-encoded u32 using zig-zag encoding.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct UnsignedVarint(pub u32);
+
+impl KafkaSerializable for UnsignedVarint {
     fn write(&self, buf: &mut impl BufMut) {
-        let mut n = *self;
-        while n >= 0x80 {
-            buf.put_u8((n as u8) | 0x80);
-            n >>= 7;
+        let mut value = self.0;
+        while value > 0x7F {
+            buf.put_u8(((value & 0x7F) as u8) | 0x80);
+            value >>= 7;
         }
-        buf.put_u8(n as u8);
+        buf.put_u8((value & 0x7F) as u8);
     }
 }
 
 /// Implements UNSIGNED_VARINT deserialization for u32.
-impl KafkaDeserializable for u32 {
+impl KafkaDeserializable for UnsignedVarint {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
         let mut value = 0u32;
         let mut shift = 0;
-        let mut i = 0;
 
-        while buf.has_remaining() {
+        loop {
             let byte = buf.get_u8();
             value |= ((byte & 0x7F) as u32) << shift;
             if byte & 0x80 == 0 {
-                return Ok(value);
+                break;
             }
             shift += 7;
-            i += 1;
-            if i >= 5 {
-                // A 32-bit varint can be at most 5 bytes
-                return Err(KafkaError::VarintTooLong);
-            }
         }
-        Err(KafkaError::InsufficientData)
+        Ok(Self(value))
     }
 }
 
@@ -109,15 +106,15 @@ impl KafkaSerializable for Varint {
         // Zig-zag encoding maps signed integers to unsigned integers.
         let zigzag = (self.0 << 1) ^ (self.0 >> 31);
         // The resulting unsigned integer is then varint-encoded.
-        (zigzag as u32).write(buf);
+        UnsignedVarint(zigzag as u32).write(buf);
     }
 }
 
 impl KafkaDeserializable for Varint {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        let zigzag = u32::read(buf)?;
+        let zigzag = UnsignedVarint::read(buf)?;
         // Zig-zag decoding maps the unsigned integer back to a signed one.
-        let value = (zigzag >> 1) as i32 ^ -((zigzag & 1) as i32);
+        let value = (zigzag.0 >> 1) as i32 ^ -((zigzag.0 & 1) as i32);
         Ok(Varint(value))
     }
 }
@@ -178,7 +175,7 @@ pub struct CompactString(pub String);
 impl KafkaSerializable for CompactString {
     fn write(&self, buf: &mut impl BufMut) {
         // Length is stored as an UNSIGNED_VARINT of (actual length + 1).
-        let len = self.0.len() as u32 + 1;
+        let len = UnsignedVarint(self.0.len() as u32 + 1);
         len.write(buf);
         buf.put_slice(self.0.as_bytes());
     }
@@ -186,12 +183,12 @@ impl KafkaSerializable for CompactString {
 
 impl KafkaDeserializable for CompactString {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        let len_plus_one = i8::read(buf)?;
-eprintln!("CS-> len_plus_one: {}", len_plus_one);
-        if len_plus_one == 0 {
+        let len_plus_one = Varint::read(buf)?;
+        eprintln!("CS-> len_plus_one: {}", len_plus_one.0);
+        if len_plus_one.0 == 0 {
             return Err(KafkaError::InvalidCompactStringLength);
         }
-        let len = (len_plus_one - 1) as usize;
+        let len = (len_plus_one.0 - 1) as usize;
         if buf.remaining() < len {
             return Err(KafkaError::InsufficientData);
         }
@@ -228,7 +225,7 @@ impl KafkaSerializable for NullableString {
 
 impl KafkaDeserializable for NullableString {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-eprintln!("ns::read");
+        eprintln!("ns::read");
         let len = i16::read(buf)?;
 
         if len == -1 {
@@ -274,8 +271,8 @@ where
 {
     fn write(&self, buf: &mut impl BufMut) {
         // Length is stored as an UNSIGNED_VARINT of (number of elements + 1).
-        // let len = 1 + self.0.len() as u32;
-        let len = 1 + self.0.len() as i8;
+        let len = UnsignedVarint(1 + self.0.len() as u32);
+        // let len = 1 + self.0.len() as i8;
         len.write(buf);
         for item in &self.0 {
             item.write(buf);
@@ -291,7 +288,7 @@ where
         // let len_plus_one = 1 + u32::read(buf)?;
         // let len_plus_one = u32::read(buf)?;
         let len_plus_one = i8::read(buf)?;
-eprintln!("CA-> len_plus_one: {}", len_plus_one);
+        eprintln!("CA-> len_plus_one: {}", len_plus_one);
         if len_plus_one == 0 {
             return Err(KafkaError::InvalidArrayLength);
         }
@@ -321,11 +318,11 @@ impl KafkaSerializable for NullableRecords {
         match &self.0 {
             None => {
                 // For null records, write a varint 0.
-                (0u32).write(buf);
+                UnsignedVarint(0u32).write(buf);
             }
             Some(b) => {
                 // For present records, write length + 1.
-                (b.len() as u32 + 1).write(buf);
+                UnsignedVarint(b.len() as u32 + 1).write(buf);
                 buf.put_slice(b);
             }
         }
@@ -334,12 +331,12 @@ impl KafkaSerializable for NullableRecords {
 
 impl KafkaDeserializable for NullableRecords {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        let len_plus_one = u32::read(buf)?;
-        if len_plus_one == 0 {
+        let len_plus_one = UnsignedVarint::read(buf)?;
+        if len_plus_one.0 == 0 {
             // Null records
             Ok(NullableRecords(None))
         } else {
-            let len = (len_plus_one - 1) as usize;
+            let len = (len_plus_one.0 - 1) as usize;
             if buf.remaining() < len {
                 return Err(KafkaError::InsufficientData);
             }
@@ -366,14 +363,14 @@ pub struct TaggedFields(pub BTreeMap<u32, Bytes>);
 impl KafkaSerializable for TaggedFields {
     fn write(&self, buf: &mut impl BufMut) {
         // Write the number of tagged fields as a varint.
-        (self.0.len() as u32).write(buf);
+        UnsignedVarint(self.0.len() as u32).write(buf);
 
         // Write each tag.
         for (tag_id, data) in &self.0 {
             // Write the tag ID.
-            tag_id.write(buf);
+            UnsignedVarint(*tag_id).write(buf);
             // Write the length of the tag data.
-            (data.len() as u32).write(buf);
+            UnsignedVarint(data.len() as u32).write(buf);
             // Write the tag data itself.
             buf.put_slice(data);
         }
@@ -384,12 +381,12 @@ impl KafkaDeserializable for TaggedFields {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
         // let num_tags = u32::read(buf)?;
         let num_tags = i8::read(buf)?;
-eprintln!("TF-> num_tags: {}", num_tags);        
+        eprintln!("TF-> num_tags: {}", num_tags);
         let mut map = BTreeMap::new();
 
         for _ in 0..num_tags {
-            let tag_id = u32::read(buf)?;
-            let data_len = u32::read(buf)? as usize;
+            let tag_id = UnsignedVarint::read(buf)?.0;
+            let data_len = UnsignedVarint::read(buf)?.0 as usize;
 
             if buf.remaining() < data_len {
                 return Err(KafkaError::InsufficientData);
@@ -402,8 +399,6 @@ eprintln!("TF-> num_tags: {}", num_tags);
         Ok(TaggedFields(map))
     }
 }
-
-// Append this block to the end of src/protocol/types.rs
 
 #[cfg(test)]
 mod tests {
@@ -514,12 +509,16 @@ mod tests {
     #[test]
     fn test_fetch_request_parse() {
         // Correlation id: 1543822728
-        let wire_bytes: [u8; 52] = [00, 00, 00, 30, 00, 01, 00, 10, 0x5c, 04, 0xdd, 88, 00, 0x0c, 0x6b, 61, 66, 0x6b, 61, 0x2d, 74, 65, 73, 74, 65, 72, 00, 00, 00, 01, 0xf4, 00, 00, 00, 01, 03, 20, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 01, 01, 01, 00];
+        let wire_bytes: [u8; 52] = [
+            00, 00, 00, 30, 00, 01, 00, 10, 0x5c, 04, 0xdd, 88, 00, 0x0c, 0x6b, 61, 66, 0x6b, 61,
+            0x2d, 74, 65, 73, 74, 65, 72, 00, 00, 00, 01, 0xf4, 00, 00, 00, 01, 03, 20, 00, 00, 00,
+            00, 00, 00, 00, 00, 00, 00, 00, 01, 01, 01, 00,
+        ];
         let payload = &wire_bytes[4..];
         let mut payload_bytes_mut = BytesMut::new();
         payload_bytes_mut.extend_from_slice(payload);
         let mut payload_bytes = payload_bytes_mut.freeze();
         let request_header = RequestHeaderV2::read(&mut payload_bytes);
-        eprintln!("rh {:?}", request_header);        
+        eprintln!("rh {:?}", request_header);
     }
 }

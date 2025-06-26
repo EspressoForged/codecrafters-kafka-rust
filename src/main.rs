@@ -43,7 +43,7 @@ async fn main() -> Result<()> {
                         // eprintln!("received {} bytes", bytes_read);
                         let wire_bytes = &buffer[..bytes_read];
                         let mut bytes_mut = BytesMut::new();
-                        bytes_mut.extend_from_slice(&wire_bytes);
+                        bytes_mut.extend_from_slice(wire_bytes);
                         let mut msg_bytes = unframe_message(&mut bytes_mut).unwrap();
                         let request_header = RequestHeaderV2::read(&mut msg_bytes).unwrap();
                         // eprintln!("{:?}", request_header);
@@ -54,13 +54,16 @@ async fn main() -> Result<()> {
                                 // frame_message(&payload)
                             }
                             DESCRIBE_TOPIC_PARTITIONS_REQUEST => {
-                                handle_describe_topic_partitions_request(&request_header, &mut msg_bytes)
+                                handle_describe_topic_partitions_request(
+                                    &request_header,
+                                    &mut msg_bytes,
+                                )
                                 // frame_message(&payload)
                             }
                             FETCH_REQUEST => {
                                 handle_fetch_request(&request_header, &mut msg_bytes)
                                 // frame_message(&payload)
-                            },
+                            }
                             _ => {
                                 unimplemented!()
                             }

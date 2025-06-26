@@ -108,7 +108,11 @@ impl KafkaDeserializable for ApiVersionsResponseV4 {
 }
 
 pub fn handle_api_versions_request(request_header: &RequestHeaderV2) -> Bytes {
-    let error_code = if request_header.request_api_version == 4 { 0 } else { 35 };
+    let error_code = if request_header.request_api_version == 4 {
+        0
+    } else {
+        35
+    };
     let mut api_keys = CompactArray::default();
     let api = ApiVersionV4 {
         api_key: 18,
@@ -134,12 +138,14 @@ pub fn handle_api_versions_request(request_header: &RequestHeaderV2) -> Bytes {
 
     let tagged_fields = TaggedFields::default();
 
-    let response_header = ResponseHeaderV0{ correlation_id: request_header.correlation_id };
+    let response_header = ResponseHeaderV0 {
+        correlation_id: request_header.correlation_id,
+    };
     let response_body = ApiVersionsResponseV4 {
         error_code,
         api_keys,
         throttle_time_ms: 0,
-        tagged_fields: tagged_fields,
+        tagged_fields,
     };
 
     let mut buf_mut = BytesMut::new();

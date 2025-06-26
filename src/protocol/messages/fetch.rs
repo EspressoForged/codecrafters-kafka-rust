@@ -3,9 +3,7 @@
 use crate::protocol::error::KafkaError;
 use crate::protocol::messages::header::ResponseHeaderV1;
 use crate::protocol::traits::{KafkaDeserializable, KafkaSerializable};
-use crate::protocol::types::{
-    CompactArray, CompactString, NullableRecords, TaggedFields,
-};
+use crate::protocol::types::{CompactArray, NullableRecords, TaggedFields};
 use crate::protocol::RequestHeaderV2;
 use bytes::{BufMut, Bytes, BytesMut};
 use uuid::Uuid;
@@ -112,11 +110,11 @@ pub struct FetchRequestV16 {
     pub session_id: i32,
     pub session_epoch: i32,
     pub topics: CompactArray<FetchTopicV16>,
-    pub tagged_fields_zero: TaggedFields,
-    pub forgotten_topics_data: CompactArray<ForgottenTopicV16>,
-    pub tagged_fields_one: TaggedFields,
-    pub rack_id: CompactString,
-    pub tagged_fields_two: TaggedFields,
+    // pub tagged_fields_zero: TaggedFields,
+    // pub forgotten_topics_data: CompactArray<ForgottenTopicV16>,
+    // pub tagged_fields_one: TaggedFields,
+    // pub rack_id: CompactString,
+    // pub tagged_fields_two: TaggedFields,
 }
 
 impl KafkaSerializable for FetchRequestV16 {
@@ -130,32 +128,36 @@ impl KafkaSerializable for FetchRequestV16 {
         self.session_id.write(buf);
         self.session_epoch.write(buf);
         self.topics.write(buf);
-        self.tagged_fields_zero.write(buf);
-        self.forgotten_topics_data.write(buf);
-        self.tagged_fields_one.write(buf);
-        self.rack_id.write(buf);
-        self.tagged_fields_two.write(buf);
+        // self.tagged_fields_zero.write(buf);
+        // self.forgotten_topics_data.write(buf);
+        // self.tagged_fields_one.write(buf);
+        // self.rack_id.write(buf);
+        // self.tagged_fields_two.write(buf);
     }
 }
 
 impl KafkaDeserializable for FetchRequestV16 {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-            let max_wait_ms = i32::read(buf)?;
-            let min_bytes = i32::read(buf)?;
-            let max_bytes = i32::read(buf)?;
-            let isolation_level = i8::read(buf)?;
-            let session_id = i32::read(buf)?;
-            let session_epoch = i32::read(buf)?;
-            let topics = CompactArray::<FetchTopicV16>::read(buf)?;
-            let tagged_fields_zero = TaggedFields::default(); //TaggedFields::read(buf)?;
-            let forgotten_topics_data = CompactArray::default(); //CompactArray::<ForgottenTopicV16>::read(buf)?;
-            let tagged_fields_one = TaggedFields::default(); //TaggedFields::read(buf)?;
-            let rack_id = CompactString::default(); //CompactString::read(buf)?;
-            let tagged_fields_two = TaggedFields::default(); //TaggedFields::read(buf)?;
+        let max_wait_ms = i32::read(buf)?;
+        let min_bytes = i32::read(buf)?;
+        let max_bytes = i32::read(buf)?;
+        let isolation_level = i8::read(buf)?;
+        let session_id = i32::read(buf)?;
+        let session_epoch = i32::read(buf)?;
+        let topics = CompactArray::<FetchTopicV16>::read(buf)?;
+        // // let tagged_fields_zero = TaggedFields::default(); //TaggedFields::read(buf)?;
+        // let tagged_fields_zero = TaggedFields::read(buf)?;
+        // // let forgotten_topics_data = CompactArray::default(); //CompactArray::<ForgottenTopicV16>::read(buf)?;
+        // let forgotten_topics_data = CompactArray::<ForgottenTopicV16>::read(buf)?;
+        // // let tagged_fields_one = TaggedFields::default(); //TaggedFields::read(buf)?;
+        // let tagged_fields_one = TaggedFields::read(buf)?;
+        // // let rack_id = CompactString::default(); //CompactString::read(buf)?;
+        // let rack_id = CompactString::read(buf)?;
+        // // let tagged_fields_two = TaggedFields::default(); //TaggedFields::read(buf)?;
+        // let tagged_fields_two = TaggedFields::read(buf)?;
         Ok(Self {
             // cluster_id: NullableString::read(buf)?,
             // replica_id: i32::read(buf)?,
-
             max_wait_ms,
             min_bytes,
             max_bytes,
@@ -163,11 +165,11 @@ impl KafkaDeserializable for FetchRequestV16 {
             session_id,
             session_epoch,
             topics,
-            tagged_fields_zero,
-            forgotten_topics_data,
-            tagged_fields_one,
-            rack_id,
-            tagged_fields_two,
+            // tagged_fields_zero,
+            // forgotten_topics_data,
+            // tagged_fields_one,
+            // rack_id,
+            // tagged_fields_two,
         })
     }
 }
@@ -386,16 +388,22 @@ impl KafkaDeserializable for FetchResponseV16 {
 
 pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes) -> Bytes {
     let fetch_request = FetchRequestV16::read(bytes).unwrap();
-    let response_header = ResponseHeaderV1{
+    let response_header = ResponseHeaderV1 {
         correlation_id: request_header.correlation_id,
         tagged_fields: TaggedFields::default(),
     };
 
     let mut responses = CompactArray::default();
     for fetch_topic in fetch_request.topics.0 {
-        let mut partition_data = PartitionDataV16::default();
-        partition_data.partition_index = 0;
-        partition_data.error_code = 100;
+        let partition_data = PartitionDataV16 {
+            partition_index: 0,
+            error_code: 100,
+            ..Default::default()
+        };
+
+        // let mut partition_data = PartitionDataV16::default();
+        // partition_data.partition_index = 0;
+        // partition_data.error_code = 100;
 
         let mut topic_response = FetchableTopicResponseV16::default();
         topic_response.partitions.push(partition_data);
@@ -403,11 +411,11 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
 
         responses.push(topic_response);
     }
-    let response_body = FetchResponseV16{
+    let response_body = FetchResponseV16 {
         throttle_time_ms: 0,
         error_code: 0,
         session_id: 0,
-        responses: responses,
+        responses,
         tagged_fields: TaggedFields::default(),
     };
     let mut buf_mut = BytesMut::new();
@@ -415,7 +423,6 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
     response_body.write(&mut buf_mut);
     buf_mut.freeze()
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -425,7 +432,7 @@ mod tests {
     #[test]
     fn test_fetch_request_v16_round_trip() {
         let topic_id1 = Uuid::new_v4();
-        let topic_id2 = Uuid::new_v4();
+        // let topic_id2 = Uuid::new_v4();
 
         let request = FetchRequestV16 {
             // cluster_id: NullableString(Some("test-cluster".to_string())),
@@ -452,13 +459,13 @@ mod tests {
                 ]),
                 ..Default::default()
             }]),
-            forgotten_topics_data: CompactArray(vec![ForgottenTopicV16 {
-                topic_id: topic_id2,
-                partitions: CompactArray(vec![0, 1]),
-                ..Default::default()
-            }]),
-            rack_id: CompactString("rack1".to_string()),
-            ..Default::default()
+            // forgotten_topics_data: CompactArray(vec![ForgottenTopicV16 {
+            //     topic_id: topic_id2,
+            //     partitions: CompactArray(vec![0, 1]),
+            //     ..Default::default()
+            // }]),
+            // rack_id: CompactString("rack1".to_string()),
+            // ..Default::default()
         };
 
         round_trip(request);

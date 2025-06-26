@@ -1,8 +1,8 @@
 // src/protocol/messages/header.rs
 
-use crate::protocol::{KafkaError, TaggedFields};
 use crate::protocol::traits::{KafkaDeserializable, KafkaSerializable};
 use crate::protocol::types::NullableString;
+use crate::protocol::{KafkaError, TaggedFields};
 use bytes::{BufMut, Bytes};
 
 /// Represents the header for a Kafka request or response, version 2.
@@ -115,9 +115,9 @@ mod tests {
     // Import the shared test helper function.
     use crate::protocol::tests::helpers::round_trip;
     // Import other necessary types for creating test instances.
+    use super::ResponseHeaderV1;
     use crate::protocol::types::NullableString;
     use crate::protocol::TaggedFields;
-    use super::ResponseHeaderV1;
     use bytes::Bytes;
     use std::collections::BTreeMap;
 
@@ -169,5 +169,5 @@ mod tests {
             tagged_fields: TaggedFields(tags),
         };
         round_trip(header_with_tags);
-    }    
-}    
+    }
+}

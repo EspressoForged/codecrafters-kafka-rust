@@ -35,8 +35,8 @@ pub struct DescribeTopicPartitionsRequestV2 {
     /// The maximum number of partitions included in the response.
     pub response_partition_limit: i32,
     /// The cursor to use for pagination.
-    pub cursor: i8, //DescribeTopicPartitionsRequestCursorV2,
-    pub tagged_fields: i8, //TaggedFields,
+    pub cursor: DescribeTopicPartitionsRequestCursorV2,
+    pub tagged_fields: TaggedFields,
 }
 
 //======================================================================//
@@ -96,24 +96,34 @@ macro_rules! impl_kafka_message {
 
 impl_kafka_message!(DescribeTopicPartitionsRequestTopicV2, name: CompactString, tagged_fields: TaggedFields);
 impl_kafka_message!(DescribeTopicPartitionsRequestCursorV2, topic_name: CompactString, partition_index: i32, tagged_fields: TaggedFields);
-// impl_kafka_message!(DescribeTopicPartitionsRequestV2, topics: CompactArray<DescribeTopicPartitionsRequestTopicV2>, response_partition_limit: i32, cursor: DescribeTopicPartitionsRequestCursorV2, tagged_fields: TaggedFields);
-impl_kafka_message!(DescribeTopicPartitionsRequestV2, topics: CompactArray<DescribeTopicPartitionsRequestTopicV2>, response_partition_limit: i32, cursor: i8, tagged_fields: i8);
+impl_kafka_message!(DescribeTopicPartitionsRequestV2, topics: CompactArray<DescribeTopicPartitionsRequestTopicV2>, response_partition_limit: i32, cursor: DescribeTopicPartitionsRequestCursorV2, tagged_fields: TaggedFields);
+// impl_kafka_message!(DescribeTopicPartitionsRequestV2, topics: CompactArray<DescribeTopicPartitionsRequestTopicV2>, response_partition_limit: i32, cursor: i8, tagged_fields: i8);
 impl_kafka_message!(DescribeTopicPartitionsResponsePartitionV2, error_code: i16, partition_index: i32, leader_id: i32, leader_epoch: i32, replica_nodes: CompactArray<i32>, isr_nodes: CompactArray<i32>, eligible_leader_replicas: CompactArray<i32>, last_known_leader_id: i32, tagged_fields: TaggedFields);
 impl_kafka_message!(DescribeTopicPartitionsResponseTopicV2, error_code: i16, name: CompactString, topic_id: uuid::Uuid, is_internal: bool, partitions: CompactArray<DescribeTopicPartitionsResponsePartitionV2>, topic_authorized_operations: i32, tagged_fields: TaggedFields);
 // impl_kafka_message!(DescribeTopicPartitionsResponseV2, throttle_time_ms: i32, topics: CompactArray<DescribeTopicPartitionsResponseTopicV2>, tagged_fields: TaggedFields);
 impl_kafka_message!(DescribeTopicPartitionsResponseV2, throttle_time_ms: i32, topics: CompactArray<DescribeTopicPartitionsResponseTopicV2>, next_cursor: i8, tagged_fields: TaggedFields);
 
-pub fn handle_describe_topic_partitions_request(request_header: &RequestHeaderV2, bytes: &mut Bytes) -> Bytes {
+pub fn handle_describe_topic_partitions_request(
+    request_header: &RequestHeaderV2,
+    bytes: &mut Bytes,
+) -> Bytes {
     let describe_topic_partitions_request = DescribeTopicPartitionsRequestV2::read(bytes).unwrap();
-eprintln!("dtpr: {:?}", describe_topic_partitions_request);    
+    eprintln!("dtpr: {:?}", describe_topic_partitions_request);
 
     // Build the response body
     let mut topics = CompactArray::default();
     for topic in describe_topic_partitions_request.topics.0 {
-        let mut topic_response = DescribeTopicPartitionsResponseTopicV2::default();
-        topic_response.error_code = 3; // UNKNOWN_TOPIC_OR_PARTITION
-        topic_response.name = topic.name;
-        topic_response.topic_id = Uuid::default();
+        let topic_response = DescribeTopicPartitionsResponseTopicV2 {
+            error_code: 3,
+            name: topic.name,
+            topic_id: Uuid::default(),
+            ..Default::default()
+        };
+
+        // let mut topic_response = DescribeTopicPartitionsResponseTopicV2::default();
+        // topic_response.error_code = 3; // UNKNOWN_TOPIC_OR_PARTITION
+        // topic_response.name = topic.name;
+        // topic_response.topic_id = Uuid::default();
         topics.push(topic_response);
     }
 
