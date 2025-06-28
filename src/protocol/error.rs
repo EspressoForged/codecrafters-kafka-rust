@@ -2,7 +2,9 @@
 
 use thiserror::Error;
 
-#[derive(Error, Debug, PartialEq)]
+use std::io;
+
+#[derive(Error, Debug)]
 pub enum KafkaError {
     /// Not enough bytes were available in the buffer to read a complete value.
     #[error("not enough bytes in buffer to read value")]
@@ -43,4 +45,8 @@ pub enum KafkaError {
     /// Some useful comment....
     #[error("invalid value for boolean, must be 0 or 1, but got {0}")]
     InvalidBooleanValue(i8),
+
+    // io Error
+    #[error("IO error: {0}")]
+    Io(#[from] io::Error),    
 }

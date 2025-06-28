@@ -1,5 +1,6 @@
 // src/protocol/messages/describe_topic_partitions.rs
 
+use crate::metadata::read_cluster_metadata;
 use crate::protocol::error::KafkaError;
 use crate::protocol::messages::header::ResponseHeaderV1;
 use crate::protocol::traits::{KafkaDeserializable, KafkaSerializable};
@@ -110,6 +111,12 @@ pub fn handle_describe_topic_partitions_request(
     let describe_topic_partitions_request = DescribeTopicPartitionsRequestV2::read(bytes).unwrap();
     eprintln!("dtpr: {:?}", describe_topic_partitions_request);
 
+    // Load the metadata
+    match read_cluster_metadata() {
+        Ok(metadata) => { eprintln!("{:?}", metadata) }
+        Err(_) => { eprintln!("Load metadata failed") }
+    }
+    
     // Build the response body
     let mut topics = CompactArray::default();
     for topic in describe_topic_partitions_request.topics.0 {

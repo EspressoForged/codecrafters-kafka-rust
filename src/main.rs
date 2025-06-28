@@ -6,6 +6,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task;
 
+pub mod metadata;
 pub mod protocol;
 pub mod wire;
 

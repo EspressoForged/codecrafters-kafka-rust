@@ -1,5 +1,7 @@
 // src/protocol/messages/fetch.rs
 
+use crate::metadata::metadata::{read_partition_metadata, MetadataFile};
+use crate::metadata::read_cluster_metadata;
 use crate::protocol::error::KafkaError;
 use crate::protocol::messages::header::ResponseHeaderV1;
 use crate::protocol::traits::{KafkaDeserializable, KafkaSerializable};
@@ -386,18 +388,37 @@ impl KafkaDeserializable for FetchResponseV16 {
     }
 }
 
-pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes) -> Bytes {
-    let fetch_request = FetchRequestV16::read(bytes).unwrap();
-    let response_header = ResponseHeaderV1 {
-        correlation_id: request_header.correlation_id,
-        tagged_fields: TaggedFields::default(),
-    };
+fn build_fetchable_topic_response(fetch_topic: &FetchTopicV16, metadata: &MetadataFile) -> FetchableTopicResponseV16 {
+    // let mut topic_name = None;
+    // let mut partition_id = None;
+    for topic_record in metadata.get_topics() {
+        if topic_record.uuid == fetch_topic.topic_id {
+            // topic_name = Some(topic_record.topic_name.clone());
 
-    let mut responses = CompactArray::default();
-    for fetch_topic in fetch_request.topics.0 {
+            for partition_record in metadata.get_topic_partitions(&fetch_topic.topic_id) {
+                eprintln!("pr: {:?}", partition_record);
+                match read_partition_metadata(topic_record.topic_name.clone(), partition_record.partition_id) {
+                    Ok(partition_metadata) => { eprintln!("{:?}", partition_metadata); }
+                    Err(e) => { eprintln!("{:?}", e); }
+                }
+            }
+
+
+            // partition_id = Some(0);
+            break;
+        }
+    }
+
+        let topics: Vec<_> = metadata.get_topics().collect();
+        let error_code = if topics.iter().any(|tr| tr.uuid == fetch_topic.topic_id) { 0 } else { 100 };
+        // let error_code = if metadata
+        //     .get_topics()
+        //     .filter(|t| t.uuid == fetch_topic.topic_id)
+        //     .count() > 0 { 0 } else { 100 };
+
         let partition_data = PartitionDataV16 {
             partition_index: 0,
-            error_code: 100,
+            error_code,
             ..Default::default()
         };
 
@@ -408,6 +429,47 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
         let mut topic_response = FetchableTopicResponseV16::default();
         topic_response.partitions.push(partition_data);
         topic_response.topic_id = fetch_topic.topic_id;
+        topic_response
+}
+
+pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes) -> Bytes {
+    let fetch_request = FetchRequestV16::read(bytes).unwrap();
+    for topic in &fetch_request.topics.0 {
+        eprintln!("ft: {:?}", topic.topic_id);
+    }
+// eprintln!("{:?}", fetch_request);
+    // Load the metadata
+    let metadata = read_cluster_metadata().unwrap();
+// eprintln!("num_record_batches: {}", metadata.record_batches.len());
+// for rb in &metadata.record_batches {
+//     // eprintln!("{:?}\t\t", rb);
+// }
+    let topics = metadata.get_topics();
+    for topic in topics {
+        eprintln!("mt: {}", topic.uuid);
+    }
+
+    let response_header = ResponseHeaderV1 {
+        correlation_id: request_header.correlation_id,
+        tagged_fields: TaggedFields::default(),
+    };
+
+    let mut responses = CompactArray::default();
+    for fetch_topic in fetch_request.topics.0 {
+        let topic_response = build_fetchable_topic_response(&fetch_topic, &metadata);
+        // let partition_data = PartitionDataV16 {
+        //     partition_index: 0,
+        //     error_code: 100,
+        //     ..Default::default()
+        // };
+
+        // // let mut partition_data = PartitionDataV16::default();
+        // // partition_data.partition_index = 0;
+        // // partition_data.error_code = 100;
+
+        // let mut topic_response = FetchableTopicResponseV16::default();
+        // topic_response.partitions.push(partition_data);
+        // topic_response.topic_id = fetch_topic.topic_id;
 
         responses.push(topic_response);
     }
