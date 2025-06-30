@@ -43,7 +43,7 @@ fn read_metadata_bytes(path: String) -> Result<Bytes, KafkaError> {
     Ok(Bytes::from(buffer))
 }
 
-pub fn read_partition_metadata(topic_name: String, partition_id: i32) -> Result<MetadataFile, KafkaError> {
+pub fn read_partition_metadata(topic_name: &str, partition_id: i32) -> Result<MetadataFile, KafkaError> {
     let path = format!(
         "/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log",
         topic_name, partition_id

@@ -268,6 +268,10 @@ where
     pub fn push(&mut self, t: T) {
         self.0.push(t);
     }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
 }
 
 impl<T> KafkaSerializable for CompactArray<T>
