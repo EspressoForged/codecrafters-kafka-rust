@@ -7,9 +7,9 @@ use crate::{
 };
 // use anyhow::Result;
 use bytes::{Buf, BufMut, Bytes};
-use uuid::Uuid;
 use std::fs::File;
 use std::io::Read;
+use uuid::Uuid;
 
 #[derive(Debug)]
 pub struct MetadataFile {
@@ -43,7 +43,10 @@ fn read_metadata_bytes(path: String) -> Result<Bytes, KafkaError> {
     Ok(Bytes::from(buffer))
 }
 
-pub fn read_partition_metadata(topic_name: &str, partition_id: i32) -> Result<MetadataFile, KafkaError> {
+pub fn read_partition_metadata(
+    topic_name: &str,
+    partition_id: i32,
+) -> Result<MetadataFile, KafkaError> {
     let path = format!(
         "/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log",
         topic_name, partition_id

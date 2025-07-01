@@ -113,10 +113,14 @@ pub fn handle_describe_topic_partitions_request(
 
     // Load the metadata
     match read_cluster_metadata() {
-        Ok(metadata) => { eprintln!("{:?}", metadata) }
-        Err(_) => { eprintln!("Load metadata failed") }
+        Ok(metadata) => {
+            eprintln!("{:?}", metadata)
+        }
+        Err(_) => {
+            eprintln!("Load metadata failed")
+        }
     }
-    
+
     // Build the response body
     let mut topics = CompactArray::default();
     for topic in describe_topic_partitions_request.topics.0 {

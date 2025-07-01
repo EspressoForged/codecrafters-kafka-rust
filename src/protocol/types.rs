@@ -146,7 +146,7 @@ impl KafkaDeserializable for Uuid {
 
 // /// Represents a standard Kafka STRING (i16 length prefix, non-nullable).
 // ///
-// /// This is a string prefixed by an `i16` length. This is represented as 
+// /// This is a string prefixed by an `i16` length. This is represented as
 // /// a `String`.
 // #[derive(Debug, PartialEq, Eq, Clone, Default)]
 // pub struct KafkaString(pub String);
@@ -310,6 +310,25 @@ where
 //----------------------------------------------------------------//
 // Nullable Records
 //----------------------------------------------------------------//
+impl KafkaDeserializable for Bytes {
+    fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
+        let len = UnsignedVarint::read(buf)?;
+        let len = (len.0 as usize).saturating_sub(1);
+        let bytes = buf.split_to(len);
+        Ok(bytes)
+    }
+}
+
+impl KafkaSerializable for Bytes {
+    fn write(&self, buf: &mut impl BufMut) {
+        if self.len() == 0 {
+            UnsignedVarint(0u32).write(buf);
+        } else {
+            UnsignedVarint(self.len() as u32 + 1).write(buf);
+            buf.put_slice(self);
+        }
+    }
+}
 
 /// Represents Kafka's NULLABLE_COMPACT_RECORDS type.
 ///
@@ -317,21 +336,29 @@ where
 /// The protocol specifies the length is stored as `len + 1`, where a value of
 /// `0` indicates `null`. This is represented as an `Option<Bytes>`.
 #[derive(Debug, PartialEq, Eq, Clone, Default)]
-pub struct NullableRecords(pub Option<Bytes>);
+pub struct NullableRecords(pub Vec<Bytes>);
 
-impl KafkaSerializable for NullableRecords {
+impl KafkaSerializable for NullableRecords {    
     fn write(&self, buf: &mut impl BufMut) {
-        match &self.0 {
-            None => {
-                // For null records, write a varint 0.
-                UnsignedVarint(0u32).write(buf);
-            }
-            Some(b) => {
-                // For present records, write length + 1.
-                UnsignedVarint(b.len() as u32 + 1).write(buf);
-                buf.put_slice(b);
+        if self.0.len() == 0 {
+            UnsignedVarint(0u32).write(buf);
+        } else {
+            UnsignedVarint(self.0.len() as u32 + 1);
+            for bytes in &self.0 {
+                bytes.write(buf);
             }
         }
+        // match &self.0 {
+        //     None => {
+        //         // For null records, write a varint 0.
+        //         UnsignedVarint(0u32).write(buf);
+        //     }
+        //     Some(b) => {
+        //         // For present records, write length + 1.
+        //         UnsignedVarint(b.len() as u32 + 1).write(buf);
+        //         buf.put_slice(b);
+        //     }
+        // }
     }
 }
 
@@ -340,14 +367,19 @@ impl KafkaDeserializable for NullableRecords {
         let len_plus_one = UnsignedVarint::read(buf)?;
         if len_plus_one.0 == 0 {
             // Null records
-            Ok(NullableRecords(None))
+            Ok(NullableRecords(Vec::new()))
         } else {
-            let len = (len_plus_one.0 - 1) as usize;
-            if buf.remaining() < len {
-                return Err(KafkaError::InsufficientData);
+            let mut records = Vec::new();
+            for _ in 1..len_plus_one.0 {
+                let bytes = Bytes::read(buf)?;
+                records.push(bytes);
             }
-            let data = buf.split_to(len);
-            Ok(NullableRecords(Some(data)))
+            // let len = (len_plus_one.0 - 1) as usize;
+            // if buf.remaining() < len {
+            //     return Err(KafkaError::InsufficientData);
+            // }
+            // let data = buf.split_to(len);
+            Ok(NullableRecords(records))
         }
     }
 }

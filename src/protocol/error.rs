@@ -48,5 +48,5 @@ pub enum KafkaError {
 
     // io Error
     #[error("IO error: {0}")]
-    Io(#[from] io::Error),    
+    Io(#[from] io::Error),
 }

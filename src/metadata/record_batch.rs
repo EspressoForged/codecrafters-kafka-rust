@@ -1,6 +1,9 @@
 // src/metadata/record_bacth.rs
 
-use crate::{metadata::RecordType, protocol::{types::UnsignedVarint, KafkaDeserializable, KafkaError, KafkaSerializable, Varint}};
+use crate::{
+    metadata::RecordType,
+    protocol::{types::UnsignedVarint, KafkaDeserializable, KafkaError, KafkaSerializable, Varint},
+};
 
 // use crate::{metadata::record::RecordType, protocol::Varint};
 use bytes::{Buf, BufMut, Bytes, BytesMut};

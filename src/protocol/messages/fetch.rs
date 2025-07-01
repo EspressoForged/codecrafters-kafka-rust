@@ -1,7 +1,5 @@
 // src/protocol/messages/fetch.rs
 
-use std::fs::File;
-use std::io::{BufReader, Read};
 use crate::metadata::read_cluster_metadata;
 use crate::protocol::error::KafkaError;
 use crate::protocol::messages::header::ResponseHeaderV1;
@@ -9,6 +7,8 @@ use crate::protocol::traits::{KafkaDeserializable, KafkaSerializable};
 use crate::protocol::types::{CompactArray, NullableRecords, TaggedFields};
 use crate::protocol::RequestHeaderV2;
 use bytes::{BufMut, Bytes, BytesMut};
+use std::fs::File;
+use std::io::{BufReader, Read};
 use uuid::Uuid;
 
 //======================================================================//
@@ -400,7 +400,7 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
             topic_id,
             ..Default::default()
         };
-        
+
         match metadata.get_topics().find(|&tr| tr.uuid == topic_id) {
             Some(topic_record) => {
                 let topic_name = &topic_record.topic_name;
@@ -415,14 +415,17 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
                         error_code: 0,
                         ..Default::default()
                     };
-                    let filename = format!("/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log", topic_name, partition_index);
+                    let filename = format!(
+                        "/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log",
+                        topic_name, partition_index
+                    );
                     match File::open(filename) {
                         Ok(file) => {
                             let mut reader = BufReader::new(file);
                             let mut buf = Vec::new();
                             reader.read_to_end(&mut buf).unwrap();
                             let records = Bytes::from(buf);
-                            partition_data.records = NullableRecords(Some(records));
+                            partition_data.records = NullableRecords(vec![records]);
                         }
                         Err(_) => {}
                     }
@@ -531,7 +534,7 @@ mod tests {
                         error_code: 0,
                         high_watermark: 3000,
                         last_stable_offset: 2990,
-                        records: NullableRecords(Some(record_bytes)),
+                        records: NullableRecords(vec![record_bytes]),
                         aborted_transactions: CompactArray(vec![AbortedTransactionV16 {
                             producer_id: 99,
                             first_offset: 2100,

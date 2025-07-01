@@ -1,6 +1,9 @@
 // src/metadata/record.rs
 
-use crate::protocol::{types::{/*KafkaString, */ UnsignedVarint}, CompactArray, CompactString, KafkaDeserializable, KafkaError, KafkaSerializable};
+use crate::protocol::{
+    types::{/*KafkaString, */ UnsignedVarint},
+    CompactArray, CompactString, KafkaDeserializable, KafkaError, KafkaSerializable,
+};
 use bytes::{Buf, BufMut, Bytes};
 use uuid::Uuid;
 
@@ -30,7 +33,6 @@ impl KafkaSerializable for RecordType {
         match self {
             // RecordType::Topic(topic) => topic.serialize(bytes),
             // RecordType::Partition(partition) => partition.serialize(bytes),
-
             RecordType::FeatureLevel(feature_level) => feature_level.write(bytes),
             RecordType::RawBytes(raw_bytes) => raw_bytes.write(bytes),
             _ => (),
@@ -85,15 +87,15 @@ pub struct TopicRecord {
 
 impl KafkaDeserializable for TopicRecord {
     fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
-            let _frame_version = bytes.get_i8();
-            let _record_type = bytes.get_i8();
-            let _version = bytes.get_i8();
-            let name_length = UnsignedVarint::read(bytes)?;
-            let buf = bytes.copy_to_bytes((name_length.0 - 1) as usize);
-            let topic_name = String::from_utf8(buf.to_vec())?;
-            let uuid = Uuid::read(bytes)?;
-            let _tagged_fields_count = bytes.get_u8();
-            
+        let _frame_version = bytes.get_i8();
+        let _record_type = bytes.get_i8();
+        let _version = bytes.get_i8();
+        let name_length = UnsignedVarint::read(bytes)?;
+        let buf = bytes.copy_to_bytes((name_length.0 - 1) as usize);
+        let topic_name = String::from_utf8(buf.to_vec())?;
+        let uuid = Uuid::read(bytes)?;
+        let _tagged_fields_count = bytes.get_u8();
+
         Ok(Self {
             _frame_version,
             _record_type,
@@ -141,7 +143,6 @@ pub struct PartitionRecord {
 
 impl KafkaDeserializable for PartitionRecord {
     fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
-
         Ok(Self {
             _frame_version: bytes.get_i8(),
             _record_type: bytes.get_i8(),
