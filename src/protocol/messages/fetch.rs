@@ -401,52 +401,43 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
             ..Default::default()
         };
 
-        match metadata.get_topics().find(|&tr| tr.uuid == topic_id) {
-            Some(topic_record) => {
-                let topic_name = &topic_record.topic_name;
-                let topic_partition_ids: Vec<i32> = metadata
-                    .get_topic_partitions(&topic_record.uuid)
-                    .map(|pr| pr.partition_id)
-                    .collect();
+        for fetch_partition in &fetch_topic.partitions.0 {
+            let mut partition_data = PartitionDataV16 {
+                partition_index: fetch_partition.partition,
+                error_code: 0,
+                ..Default::default()
+            };
 
-                let mut partition_data = PartitionDataV16 {
-                    partition_index: fetch_topic.partitions.0[0].partition,
-                    error_code: 0,
-                    ..Default::default()
-                };
-                for partition_index in topic_partition_ids {
-                    // let mut partition_data = PartitionDataV16 {
-                    //     partition_index,
-                    //     error_code: 0,
-                    //     ..Default::default()
-                    // };
-                    let filename = format!(
-                        "/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log",
-                        topic_name, partition_index
-                    );
-                    match File::open(filename) {
-                        Ok(file) => {
-                            let mut reader = BufReader::new(file);
-                            let mut buf = Vec::new();
-                            reader.read_to_end(&mut buf).unwrap();
-                            let records = Bytes::from(buf);
-                            // partition_data.records = NullableRecords(vec![records]);
-                            partition_data.records.0.push(records); // = NullableRecords(vec![records]);
+            match metadata.get_topics().find(|&tr| tr.uuid == topic_id) {
+                Some(topic_record) => {
+                    let topic_name = &topic_record.topic_name;
+                    let topic_partition_ids: Vec<i32> = metadata
+                        .get_topic_partitions(&topic_record.uuid)
+                        .map(|pr| pr.partition_id)
+                        .collect();
+
+                    for partition_index in topic_partition_ids {
+                        let filename = format!(
+                            "/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log",
+                            topic_name, partition_index
+                        );
+                        match File::open(filename) {
+                            Ok(file) => {
+                                let mut reader = BufReader::new(file);
+                                let mut buf = Vec::new();
+                                reader.read_to_end(&mut buf).unwrap();
+                                let records = Bytes::from(buf);
+                                partition_data.records.0.push(records); // = NullableRecords(vec![records]);
+                            }
+                            Err(_) => {}
                         }
-                        Err(_) => {}
                     }
-                    // topic_response.partitions.push(partition_data);
                 }
-                topic_response.partitions.push(partition_data);
+                None => {
+                    partition_data.error_code = 100;
+                }
             }
-            None => {
-                let partition_data = PartitionDataV16 {
-                    partition_index: 0,
-                    error_code: 100,
-                    ..Default::default()
-                };
-                topic_response.partitions.push(partition_data);
-            }
+            topic_response.partitions.push(partition_data);
         }
         responses.push(topic_response);
     }
