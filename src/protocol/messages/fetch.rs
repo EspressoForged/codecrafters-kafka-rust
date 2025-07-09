@@ -409,12 +409,17 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
                     .map(|pr| pr.partition_id)
                     .collect();
 
+                let mut partition_data = PartitionDataV16 {
+                    partition_index: fetch_topic.partitions.0[0].partition,
+                    error_code: 0,
+                    ..Default::default()
+                };
                 for partition_index in topic_partition_ids {
-                    let mut partition_data = PartitionDataV16 {
-                        partition_index,
-                        error_code: 0,
-                        ..Default::default()
-                    };
+                    // let mut partition_data = PartitionDataV16 {
+                    //     partition_index,
+                    //     error_code: 0,
+                    //     ..Default::default()
+                    // };
                     let filename = format!(
                         "/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log",
                         topic_name, partition_index
@@ -425,12 +430,14 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
                             let mut buf = Vec::new();
                             reader.read_to_end(&mut buf).unwrap();
                             let records = Bytes::from(buf);
-                            partition_data.records = NullableRecords(vec![records]);
+                            // partition_data.records = NullableRecords(vec![records]);
+                            partition_data.records.0.push(records); // = NullableRecords(vec![records]);
                         }
                         Err(_) => {}
                     }
-                    topic_response.partitions.push(partition_data);
+                    // topic_response.partitions.push(partition_data);
                 }
+                topic_response.partitions.push(partition_data);
             }
             None => {
                 let partition_data = PartitionDataV16 {
