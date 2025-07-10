@@ -6,40 +6,40 @@ use crate::{
 };
 
 // use crate::{metadata::record::RecordType, protocol::Varint};
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes};
 // use crc32c::crc32c;
 
 #[derive(Debug)]
 pub struct RecordBatch {
-    base_offset: i64,
+    _base_offset: i64,
     _batch_length: i32,
-    partition_leader_epoch: i32,
-    magic_byte: i8,
+    _partition_leader_epoch: i32,
+    _magic_byte: i8,
     _crc: i32,
-    attributes: i16,
-    last_offset_delta: i32,
-    base_timestamp: i64,
-    max_timestamp: i64,
-    producer_id: i64,
-    producer_epoch: i16,
-    base_sequence: i32,
+    _attributes: i16,
+    _last_offset_delta: i32,
+    _base_timestamp: i64,
+    _max_timestamp: i64,
+    _producer_id: i64,
+    _producer_epoch: i16,
+    _base_sequence: i32,
     pub records: Vec<Record>,
 }
 
 impl KafkaDeserializable for RecordBatch {
     fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
-        let base_offset = bytes.get_i64();
-        let batch_length = bytes.get_i32();
-        let partition_leader_epoch = bytes.get_i32();
-        let magic_byte = bytes.get_i8();
-        let crc = bytes.get_i32();
-        let attributes = bytes.get_i16();
-        let last_offset_delta = bytes.get_i32();
-        let base_timestamp = bytes.get_i64();
-        let max_timestamp = bytes.get_i64();
-        let producer_id = bytes.get_i64();
-        let producer_epoch = bytes.get_i16();
-        let base_sequence = bytes.get_i32();
+        let _base_offset = bytes.get_i64();
+        let _batch_length = bytes.get_i32();
+        let _partition_leader_epoch = bytes.get_i32();
+        let _magic_byte = bytes.get_i8();
+        let _crc = bytes.get_i32();
+        let _attributes = bytes.get_i16();
+        let _last_offset_delta = bytes.get_i32();
+        let _base_timestamp = bytes.get_i64();
+        let _max_timestamp = bytes.get_i64();
+        let _producer_id = bytes.get_i64();
+        let _producer_epoch = bytes.get_i16();
+        let _base_sequence = bytes.get_i32();
         let records_length = bytes.get_i32();
         let mut records = vec![];
         for _ in 0..records_length {
@@ -47,51 +47,22 @@ impl KafkaDeserializable for RecordBatch {
             records.push(record);
         }
         Ok(Self {
-            base_offset,
-            _batch_length: batch_length,
-            partition_leader_epoch,
-            magic_byte,
-            _crc: crc,
-            attributes,
-            last_offset_delta,
-            base_timestamp,
-            max_timestamp,
-            producer_id,
-            producer_epoch,
-            base_sequence,
+            _base_offset,
+            _batch_length,
+            _partition_leader_epoch,
+            _magic_byte,
+            _crc,
+            _attributes,
+            _last_offset_delta,
+            _base_timestamp,
+            _max_timestamp,
+            _producer_id,
+            _producer_epoch,
+            _base_sequence,
             records,
         })
     }
 }
-
-// impl KafkaSerializable for RecordBatch {
-//     fn write(&self, bytes: &mut impl BufMut) {
-//         let start_offset = bytes.len();
-//         bytes.put_i64(self.base_offset);
-//         let batch_length_start = bytes.len();
-//         bytes.put_i32(0); // reserve 4 bytes for batch length
-//         bytes.put_i32(self.partition_leader_epoch);
-//         bytes.put_i8(self.magic_byte);
-//         let crc_start = bytes.len();
-//         bytes.put_i32(0); // reserve 4 bytes for crc
-//         bytes.put_i16(self.attributes);
-//         bytes.put_i32(self.last_offset_delta);
-//         bytes.put_i64(self.base_timestamp);
-//         bytes.put_i64(self.max_timestamp);
-//         bytes.put_i64(self.producer_id);
-//         bytes.put_i16(self.producer_epoch);
-//         bytes.put_i32(self.base_sequence);
-//         bytes.put_i32(self.records.len() as i32);
-//         for record in &self.records {
-//             record.write(bytes);
-//         }
-//         let crc = crc32c(&bytes[crc_start + 4..]);
-//         bytes[crc_start..crc_start + 4].copy_from_slice(&crc.to_be_bytes());
-//         let batch_length = (bytes.len() - start_offset - 12) as i32;
-//         bytes[batch_length_start..batch_length_start + 4]
-//             .copy_from_slice(&batch_length.to_be_bytes());
-//     }
-// }
 
 #[derive(Debug)]
 pub struct Record {
@@ -143,7 +114,6 @@ impl KafkaSerializable for Record {
         self.key_length.write(bytes);
         bytes.put_slice(&self.key);
         self.value_length.write(bytes);
-        // bytes.put_slice(&self.value);
         self.value.write(bytes);
         self.headers_length.write(bytes);
     }

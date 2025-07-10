@@ -103,9 +103,7 @@ pub struct Varint(pub i32);
 
 impl KafkaSerializable for Varint {
     fn write(&self, buf: &mut impl BufMut) {
-        // Zig-zag encoding maps signed integers to unsigned integers.
         let zigzag = (self.0 << 1) ^ (self.0 >> 31);
-        // The resulting unsigned integer is then varint-encoded.
         UnsignedVarint(zigzag as u32).write(buf);
     }
 }
@@ -113,7 +111,6 @@ impl KafkaSerializable for Varint {
 impl KafkaDeserializable for Varint {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
         let zigzag = UnsignedVarint::read(buf)?;
-        // Zig-zag decoding maps the unsigned integer back to a signed one.
         let value = (zigzag.0 >> 1) as i32 ^ -((zigzag.0 & 1) as i32);
         Ok(Varint(value))
     }
@@ -143,36 +140,6 @@ impl KafkaDeserializable for Uuid {
 //----------------------------------------------------------------//
 // STRING Implementations
 //----------------------------------------------------------------//
-
-// /// Represents a standard Kafka STRING (i16 length prefix, non-nullable).
-// ///
-// /// This is a string prefixed by an `i16` length. This is represented as
-// /// a `String`.
-// #[derive(Debug, PartialEq, Eq, Clone, Default)]
-// pub struct KafkaString(pub String);
-
-// impl KafkaSerializable for KafkaString {
-//     fn write(&self, buf: &mut impl BufMut) {
-//         (self.0.len() as i16).write(buf);
-//         buf.put_slice(self.0.as_bytes());
-//     }
-// }
-
-// impl KafkaDeserializable for KafkaString {
-//     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-//         let len = i16::read(buf)?;
-//         if len < 0 {
-//             return Err(KafkaError::InvalidStringLength);
-//         }
-//         let len = len as usize;
-//         if buf.remaining() < len {
-//             return Err(KafkaError::InsufficientData);
-//         }
-//         let mut vec = vec![0u8; len];
-//         buf.copy_to_slice(&mut vec);
-//         Ok(KafkaString(String::from_utf8(vec)?))
-//     }
-// }
 
 /// A wrapper struct for a Kafka COMPACT_STRING (UNSIGNED_VARINT length prefix).
 #[derive(Debug, PartialEq, Eq, Clone, Default)]
@@ -272,6 +239,10 @@ where
     pub fn len(&self) -> usize {
         self.0.len()
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 impl<T> KafkaSerializable for CompactArray<T>
@@ -321,7 +292,7 @@ impl KafkaDeserializable for Bytes {
 
 impl KafkaSerializable for Bytes {
     fn write(&self, buf: &mut impl BufMut) {
-        if self.len() == 0 {
+        if self.is_empty() {
             UnsignedVarint(0u32).write(buf);
         } else {
             UnsignedVarint(self.len() as u32 + 1).write(buf);
@@ -336,29 +307,17 @@ impl KafkaSerializable for Bytes {
 /// The protocol specifies the length is stored as `len + 1`, where a value of
 /// `0` indicates `null`. This is represented as an `Option<Bytes>`.
 #[derive(Debug, PartialEq, Eq, Clone, Default)]
-pub struct NullableRecords(pub Vec<Bytes>);
+pub struct NullableRecords(pub Option<Bytes>);
 
-impl KafkaSerializable for NullableRecords {    
+impl KafkaSerializable for NullableRecords {
     fn write(&self, buf: &mut impl BufMut) {
-        if self.0.len() == 0 {
-            UnsignedVarint(0u32).write(buf);
-        } else {
-            UnsignedVarint(self.0.len() as u32 + 1);
-            for bytes in &self.0 {
-                bytes.write(buf);
+        match &self.0 {
+            Some(bytes) => {
+                UnsignedVarint(1 + bytes.len() as u32).write(buf);
+                buf.put(bytes.as_ref());
             }
+            None => UnsignedVarint(0).write(buf),
         }
-        // match &self.0 {
-        //     None => {
-        //         // For null records, write a varint 0.
-        //         UnsignedVarint(0u32).write(buf);
-        //     }
-        //     Some(b) => {
-        //         // For present records, write length + 1.
-        //         UnsignedVarint(b.len() as u32 + 1).write(buf);
-        //         buf.put_slice(b);
-        //     }
-        // }
     }
 }
 
@@ -366,20 +325,10 @@ impl KafkaDeserializable for NullableRecords {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
         let len_plus_one = UnsignedVarint::read(buf)?;
         if len_plus_one.0 == 0 {
-            // Null records
-            Ok(NullableRecords(Vec::new()))
+            Ok(NullableRecords(None))
         } else {
-            let mut records = Vec::new();
-            for _ in 1..len_plus_one.0 {
-                let bytes = Bytes::read(buf)?;
-                records.push(bytes);
-            }
-            // let len = (len_plus_one.0 - 1) as usize;
-            // if buf.remaining() < len {
-            //     return Err(KafkaError::InsufficientData);
-            // }
-            // let data = buf.split_to(len);
-            Ok(NullableRecords(records))
+            let bytes = Bytes::read(buf)?;
+            Ok(NullableRecords(Some(bytes)))
         }
     }
 }
@@ -436,126 +385,3 @@ impl KafkaDeserializable for TaggedFields {
         Ok(TaggedFields(map))
     }
 }
-
-// #[cfg(test)]
-// mod tests {
-//     // Import the types defined in the parent module (this file).
-//     use super::{
-//         CompactArray, CompactString, KafkaDeserializable, NullableString, TaggedFields, Varint,
-//     };
-//     // Import the shared test helper function.
-//     use crate::protocol::tests::helpers::round_trip;
-//     // Import other necessary items for testing.
-//     use crate::protocol::error::KafkaError;
-//     use crate::protocol::RequestHeaderV2;
-//     use bytes::{Bytes, BytesMut};
-//     use std::collections::BTreeMap;
-//     use uuid::Uuid;
-
-//     #[test]
-//     fn test_round_trip_primitives() {
-//         round_trip(123i16);
-//         round_trip(-456i16);
-//         round_trip(123456i32);
-//         round_trip(-789012i32);
-//         round_trip(1234567890123i64);
-//         round_trip(-4567890123456i64);
-//         round_trip(255u8);
-//     }
-
-//     #[test]
-//     fn test_round_trip_varint() {
-//         round_trip(Varint(0));
-//         round_trip(Varint(127));
-//         round_trip(Varint(-64));
-//         round_trip(Varint(i32::MAX));
-//         round_trip(Varint(i32::MIN));
-//     }
-
-//     #[test]
-//     fn test_round_trip_uuid() {
-//         round_trip(Uuid::new_v4());
-//     }
-
-//     #[test]
-//     fn test_round_trip_string() {
-//         round_trip("hello world".to_string());
-//         round_trip("".to_string());
-//     }
-
-//     #[test]
-//     fn test_round_trip_nullable_string() {
-//         round_trip(NullableString(Some("hello nullable".to_string())));
-//         round_trip(NullableString(Some("".to_string())));
-//         round_trip(NullableString(None));
-//     }
-
-//     #[test]
-//     fn test_round_trip_compact_string() {
-//         round_trip(CompactString("hello compact world".to_string()));
-//         round_trip(CompactString("".to_string()));
-//     }
-
-//     #[test]
-//     fn test_round_trip_compact_array() {
-//         // Array of i32
-//         let arr = CompactArray(vec![10, -20, 300, -4000, 50000]);
-//         round_trip(arr);
-
-//         // Array of CompactStrings
-//         let str_arr = CompactArray(vec![
-//             CompactString("hello".to_string()),
-//             CompactString("kafka".to_string()),
-//             CompactString("rust".to_string()),
-//         ]);
-//         round_trip(str_arr);
-
-//         // Empty array
-//         let empty_arr: CompactArray<i32> = CompactArray(vec![]);
-//         round_trip(empty_arr);
-//     }
-
-//     #[test]
-//     fn test_round_trip_tagged_fields() {
-//         // Test with no tags
-//         let empty_tags = TaggedFields::default();
-//         round_trip(empty_tags);
-
-//         // Test with some tags
-//         let mut tags = BTreeMap::new();
-//         tags.insert(0, Bytes::from_static(b"value for tag 0"));
-//         tags.insert(15, Bytes::from_static(&[0, 1, 2, 3])); // Higher tag ID
-//         tags.insert(3, Bytes::new()); // Empty value
-//         let populated_tags = TaggedFields(tags);
-//         round_trip(populated_tags);
-//     }
-
-//     #[test]
-//     fn test_insufficient_data() {
-//         // Create a buffer that is too small to read an i32.
-//         let mut buf = Bytes::from_static(&[0x01, 0x02, 0x03]);
-//         let result = i32::read(&mut buf);
-
-//         // Assert that we get the correct error.
-//         assert_eq!(result, Err(KafkaError::InsufficientData));
-
-//         // Assert that the buffer was not consumed on error.
-//         assert_eq!(buf.len(), 3);
-//     }
-
-//     #[test]
-//     fn test_fetch_request_parse() {
-//         // Correlation id: 1543822728
-//         let wire_bytes: [u8; 52] = [
-//             00, 00, 00, 30, 00, 01, 00, 10, 0x5c, 04, 0xdd, 88, 00, 0x0c, 0x6b, 61, 66, 0x6b, 61,
-//             0x2d, 74, 65, 73, 74, 65, 72, 00, 00, 00, 01, 0xf4, 00, 00, 00, 01, 03, 20, 00, 00, 00,
-//             00, 00, 00, 00, 00, 00, 00, 00, 01, 01, 01, 00,
-//         ];
-//         let payload = &wire_bytes[4..];
-//         let mut payload_bytes_mut = BytesMut::new();
-//         payload_bytes_mut.extend_from_slice(payload);
-//         let mut payload_bytes = payload_bytes_mut.freeze();
-//         let request_header = RequestHeaderV2::read(&mut payload_bytes);
-//         eprintln!("rh {:?}", request_header);
-//     }
-// }

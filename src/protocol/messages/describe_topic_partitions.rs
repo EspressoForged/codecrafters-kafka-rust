@@ -109,12 +109,12 @@ pub fn handle_describe_topic_partitions_request(
     bytes: &mut Bytes,
 ) -> Bytes {
     let describe_topic_partitions_request = DescribeTopicPartitionsRequestV2::read(bytes).unwrap();
-    eprintln!("dtpr: {:?}", describe_topic_partitions_request);
+    eprintln!("dtpr: {describe_topic_partitions_request:?}");
 
     // Load the metadata
     match read_cluster_metadata() {
         Ok(metadata) => {
-            eprintln!("{:?}", metadata)
+            eprintln!("{metadata:?}")
         }
         Err(_) => {
             eprintln!("Load metadata failed")

@@ -1,14 +1,12 @@
 // src/protocol/messages/fetch.rs
 
-use crate::metadata::read_cluster_metadata;
+use crate::metadata::{read_cluster_metadata, read_partition_metadata_as_bytes};
 use crate::protocol::error::KafkaError;
 use crate::protocol::messages::header::ResponseHeaderV1;
 use crate::protocol::traits::{KafkaDeserializable, KafkaSerializable};
 use crate::protocol::types::{CompactArray, NullableRecords, TaggedFields};
 use crate::protocol::RequestHeaderV2;
 use bytes::{BufMut, Bytes, BytesMut};
-use std::fs::File;
-use std::io::{BufReader, Read};
 use uuid::Uuid;
 
 //======================================================================//
@@ -417,20 +415,48 @@ pub fn handle_fetch_request(request_header: &RequestHeaderV2, bytes: &mut Bytes)
                         .collect();
 
                     for partition_index in topic_partition_ids {
-                        let filename = format!(
-                            "/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log",
-                            topic_name, partition_index
-                        );
-                        match File::open(filename) {
-                            Ok(file) => {
-                                let mut reader = BufReader::new(file);
-                                let mut buf = Vec::new();
-                                reader.read_to_end(&mut buf).unwrap();
-                                let records = Bytes::from(buf);
-                                partition_data.records.0.push(records); // = NullableRecords(vec![records]);
+                        if let Ok(partition_metadata_bytes) =
+                            read_partition_metadata_as_bytes(topic_name, partition_index)
+                        {
+                            // let record_bytes = partition_data.records.0.unwrap_or(Bytes::new());
+                            // let mut record_bytes_mut = record_bytes.try_into_mut().unwrap();
+                            // record_bytes_mut.extend_from_slice(&partition_metadata_bytes);
+                            // partition_data.records = NullableRecords(Some(record_bytes_mut.freeze()));
+                            match partition_data.records.0 {
+                                Some(bytes) => {
+                                    let mut bytes_mut = bytes.try_into_mut().unwrap();
+                                    bytes_mut.extend_from_slice(&partition_metadata_bytes);
+                                    partition_data.records =
+                                        NullableRecords(Some(bytes_mut.freeze()));
+                                }
+                                None => {
+                                    partition_data.records =
+                                        NullableRecords(Some(partition_metadata_bytes));
+                                }
                             }
-                            Err(_) => {}
                         }
+                        // let filename = format!(
+                        //     "/tmp/kraft-combined-logs/{}-{}/00000000000000000000.log",
+                        //     topic_name, partition_index
+                        // );
+                        // match File::open(filename) {
+                        //     Ok(file) => {
+                        //         let mut reader = BufReader::new(file);
+                        //         let mut buf = Vec::new();
+                        //         reader.read_to_end(&mut buf).unwrap();
+                        //         let records = Bytes::from(buf);
+                        //         match partition_data.records.0 {
+                        //             Some(bytes) => {
+                        //                 let mut bytes_mut = bytes.try_into_mut().unwrap();
+                        //                 bytes_mut.extend_from_slice(&records);
+                        //                 partition_data.records = NullableRecords(Some(bytes_mut.freeze()));
+                        //             }
+                        //             None => { partition_data.records = NullableRecords(Some(records)); }
+                        //         }
+                        //         // partition_data.records.0.push(records); // = NullableRecords(vec![records]);
+                        //     }
+                        //     Err(_) => {}
+                        // }
                     }
                 }
                 None => {
@@ -532,7 +558,7 @@ mod tests {
                         error_code: 0,
                         high_watermark: 3000,
                         last_stable_offset: 2990,
-                        records: NullableRecords(vec![record_bytes]),
+                        records: NullableRecords(Some(record_bytes)),
                         aborted_transactions: CompactArray(vec![AbortedTransactionV16 {
                             producer_id: 99,
                             first_offset: 2100,

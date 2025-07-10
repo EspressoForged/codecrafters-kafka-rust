@@ -1,8 +1,7 @@
 // src/metadata/record.rs
 
 use crate::protocol::{
-    types::{/*KafkaString, */ UnsignedVarint},
-    CompactArray, CompactString, KafkaDeserializable, KafkaError, KafkaSerializable,
+    types::UnsignedVarint, CompactArray, KafkaDeserializable, KafkaError, KafkaSerializable,
 };
 use bytes::{Buf, BufMut, Bytes};
 use uuid::Uuid;
@@ -114,32 +113,16 @@ pub struct PartitionRecord {
     _version: i8,
     pub partition_id: i32,
     topic_uuid: Uuid,
-    replica_array: CompactArray<i32>,
-    in_sync_replica_array: CompactArray<i32>,
+    _replica_array: CompactArray<i32>,
+    _in_sync_replica_array: CompactArray<i32>,
     _removing_replica_array: CompactArray<i32>,
     _adding_replica_array: CompactArray<i32>,
-    leader_id: i32,
-    leader_epoch: i32,
+    _leader_id: i32,
+    _leader_epoch: i32,
     _partition_epoch: i32,
     _directories_array: CompactArray<Uuid>,
     _tagged_fields_count: UnsignedVarint,
 }
-
-// impl PartitionRecord {
-//     pub fn into_partition_response(&self, index: i32) -> Partition {
-//         Partition {
-//             error_code: crate::protocol::ErrorCode::NoError,
-//             partition_index: index,
-//             leader_id: self.leader_id,
-//             leader_epoch: self.leader_epoch,
-//             replica_nodes: self.replica_array.clone(),
-//             isr_nodes: self.in_sync_replica_array.clone(),
-//             eligible_nodes: CompactArray::<i32>::new(vec![]),
-//             last_known_elr: CompactArray::<i32>::new(vec![]),
-//             offline_replicas: CompactArray::<i32>::new(vec![]),
-//         }
-//     }
-// }
 
 impl KafkaDeserializable for PartitionRecord {
     fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
@@ -149,12 +132,12 @@ impl KafkaDeserializable for PartitionRecord {
             _version: bytes.get_i8(),
             partition_id: bytes.get_i32(),
             topic_uuid: Uuid::read(bytes)?,
-            replica_array: CompactArray::<i32>::read(bytes)?,
-            in_sync_replica_array: CompactArray::<i32>::read(bytes)?,
+            _replica_array: CompactArray::<i32>::read(bytes)?,
+            _in_sync_replica_array: CompactArray::<i32>::read(bytes)?,
             _removing_replica_array: CompactArray::<i32>::read(bytes)?,
             _adding_replica_array: CompactArray::<i32>::read(bytes)?,
-            leader_id: bytes.get_i32(),
-            leader_epoch: bytes.get_i32(),
+            _leader_id: bytes.get_i32(),
+            _leader_epoch: bytes.get_i32(),
             _partition_epoch: bytes.get_i32(),
             _directories_array: CompactArray::<Uuid>::read(bytes)?,
             _tagged_fields_count: UnsignedVarint::read(bytes)?,

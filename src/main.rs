@@ -30,14 +30,14 @@ async fn main() -> Result<()> {
 
     loop {
         let (mut stream, addr) = listener.accept().await?;
-        println!("accepted new connection from: {}", addr);
+        println!("accepted new connection from: {addr}");
         task::spawn(async move {
             let mut buffer = [0u8; 1024];
 
             loop {
                 match stream.read(&mut buffer).await {
                     Ok(0) => {
-                        println!("Connection closed by: {:?}", addr);
+                        println!("Connection closed by: {addr:?}");
                         break;
                     }
                     Ok(bytes_read) => {
@@ -72,7 +72,7 @@ async fn main() -> Result<()> {
                         let _ = stream.write_all(&frame_message(&payload)).await;
                     }
                     Err(e) => {
-                        println!("error: {}", e);
+                        println!("error: {e}");
                         break;
                     }
                 }
