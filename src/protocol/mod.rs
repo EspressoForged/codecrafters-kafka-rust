@@ -14,8 +14,11 @@ pub mod tests;
 // of the crate. This forms the public API of the `protocol` module.
 pub use error::KafkaError;
 pub use messages::{
-    ApiVersionV4, ApiVersionsRequestV4, ApiVersionsResponseV4, DescribeTopicPartitionsRequestV2,
-    DescribeTopicPartitionsResponseV2, FetchRequestV16, FetchResponseV16, RequestHeaderV2,
+    // ApiVersionV4, ApiVersionsRequestV4, ApiVersionsResponseV4,
+    DescribeTopicPartitionsRequestV2,
+    DescribeTopicPartitionsResponseV2,
+    // FetchRequestV16, FetchResponseV16,
+    RequestHeaderV2,
     ResponseHeaderV0,
 };
 pub use traits::{KafkaDeserializable, KafkaSerializable};

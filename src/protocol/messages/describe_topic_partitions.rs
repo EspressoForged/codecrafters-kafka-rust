@@ -9,6 +9,11 @@ use crate::protocol::RequestHeaderV2;
 use bytes::{BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
+use anyhow::{Context, Result};
+use kafka_protocol::messages::{
+    DescribeTopicPartitionsRequest, DescribeTopicPartitionsResponse, RequestHeader, ResponseHeader,
+};
+
 //======================================================================//
 // DescribeTopicPartitionsRequest V2
 //======================================================================//
@@ -157,6 +162,61 @@ pub fn handle_describe_topic_partitions_request(
     response_header.write(&mut buf_mut);
     response_body.write(&mut buf_mut);
     buf_mut.freeze()
+}
+
+pub fn _handle_describe_topic_partitions_request(
+    request_header: &RequestHeader,
+    request_body: &DescribeTopicPartitionsRequest,
+) -> Result<Bytes> {
+    // let describe_topic_partitions_request = DescribeTopicPartitionsRequestV2::read(bytes).unwrap();
+    // eprintln!("dtpr: {describe_topic_partitions_request:?}");
+
+    // // Load the metadata
+    // match read_cluster_metadata() {
+    //     Ok(metadata) => {
+    //         eprintln!("{metadata:?}")
+    //     }
+    //     Err(_) => {
+    //         eprintln!("Load metadata failed")
+    //     }
+    // }
+
+    // // Build the response body
+    // let mut topics = CompactArray::default();
+    // for topic in describe_topic_partitions_request.topics.0 {
+    //     let topic_response = DescribeTopicPartitionsResponseTopicV2 {
+    //         error_code: 3,
+    //         name: topic.name,
+    //         topic_id: Uuid::default(),
+    //         ..Default::default()
+    //     };
+
+    //     // let mut topic_response = DescribeTopicPartitionsResponseTopicV2::default();
+    //     // topic_response.error_code = 3; // UNKNOWN_TOPIC_OR_PARTITION
+    //     // topic_response.name = topic.name;
+    //     // topic_response.topic_id = Uuid::default();
+    //     topics.push(topic_response);
+    // }
+
+    // let throttle_time_ms = 0;
+    // let next_cursor: i8 = -1;
+    // let tagged_fields = TaggedFields::default();
+    // let response_body = DescribeTopicPartitionsResponseV2 {
+    //     throttle_time_ms,
+    //     topics,
+    //     next_cursor,
+    //     tagged_fields,
+    // };
+
+    // let response_header = ResponseHeaderV1 {
+    //     correlation_id: request_header.correlation_id,
+    //     tagged_fields: TaggedFields::default(),
+    // };
+
+    let mut buf_mut = BytesMut::new();
+    // response_header.write(&mut buf_mut);
+    // response_body.write(&mut buf_mut);
+    Ok(buf_mut.freeze())
 }
 
 // --- Unit Tests ---

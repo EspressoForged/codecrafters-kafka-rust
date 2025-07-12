@@ -1,7 +1,11 @@
 // src/main.rs
 
-use anyhow::Result;
-use bytes::BytesMut;
+use anyhow::{anyhow, Context, Result};
+use bytes::{Bytes, BytesMut};
+use kafka_protocol::messages::{
+    ApiKey, DescribeTopicPartitionsRequest, FetchRequest, RequestHeader,
+};
+use kafka_protocol::protocol::Decodable;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task;
@@ -11,21 +15,14 @@ pub mod protocol;
 pub mod wire;
 
 use crate::protocol::messages::api_versions::handle_api_versions_request;
-use crate::protocol::messages::describe_topic_partitions::handle_describe_topic_partitions_request;
+use crate::protocol::messages::describe_topic_partitions::_handle_describe_topic_partitions_request;
 use crate::protocol::messages::fetch::handle_fetch_request;
-use crate::protocol::{messages::*, KafkaDeserializable};
 use crate::wire::{frame_message, unframe_message};
-
-const FETCH_REQUEST: i16 = 1;
-const API_VERSIONS_REQUEST: i16 = 18;
-const DESCRIBE_TOPIC_PARTITIONS_REQUEST: i16 = 75;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // You can use print statements as follows for debugging, they'll be visible when running tests.
     println!("Logs from your program will appear here!");
 
-    // Uncomment this block to pass the first stage
     let listener = TcpListener::bind("127.0.0.1:9092").await?;
 
     loop {
@@ -41,35 +38,19 @@ async fn main() -> Result<()> {
                         break;
                     }
                     Ok(bytes_read) => {
-                        // eprintln!("received {} bytes", bytes_read);
                         let wire_bytes = &buffer[..bytes_read];
                         let mut bytes_mut = BytesMut::new();
                         bytes_mut.extend_from_slice(wire_bytes);
-                        let mut msg_bytes = unframe_message(&mut bytes_mut).unwrap();
-                        let request_header = RequestHeaderV2::read(&mut msg_bytes).unwrap();
-                        // eprintln!("{:?}", request_header);
-
-                        let payload = match request_header.request_api_key {
-                            API_VERSIONS_REQUEST => {
-                                handle_api_versions_request(&request_header)
-                                // frame_message(&payload)
+                        if let Some(mut msg_bytes) = unframe_message(&mut bytes_mut) {
+                            match handle_request(&mut msg_bytes) {
+                                Ok(payload) => {
+                                    let _ = stream.write_all(&frame_message(&payload)).await;
+                                }
+                                Err(e) => {
+                                    eprintln!("Error processing request: {e:?}");
+                                }
                             }
-                            DESCRIBE_TOPIC_PARTITIONS_REQUEST => {
-                                handle_describe_topic_partitions_request(
-                                    &request_header,
-                                    &mut msg_bytes,
-                                )
-                                // frame_message(&payload)
-                            }
-                            FETCH_REQUEST => {
-                                handle_fetch_request(&request_header, &mut msg_bytes)
-                                // frame_message(&payload)
-                            }
-                            _ => {
-                                unimplemented!()
-                            }
-                        };
-                        let _ = stream.write_all(&frame_message(&payload)).await;
+                        }
                     }
                     Err(e) => {
                         println!("error: {e}");
@@ -78,5 +59,30 @@ async fn main() -> Result<()> {
                 }
             }
         });
+    }
+}
+
+fn handle_request(buf: &mut Bytes) -> Result<Bytes> {
+    let header = RequestHeader::decode(buf, 2).context("Failed to decode request header.")?;
+    let api_key = ApiKey::try_from(header.request_api_key)
+        .map_err(|_| anyhow!("Unknown API Key: {}", header.request_api_key))?;
+    match api_key {
+        kafka_protocol::messages::ApiKey::ApiVersions => handle_api_versions_request(&header),
+        kafka_protocol::messages::ApiKey::Fetch => {
+            let request = FetchRequest::decode(buf, header.request_api_version)
+                .context("Failed to decode Fetch request body.")?;
+            handle_fetch_request(&header, &request)
+        }
+        kafka_protocol::messages::ApiKey::DescribeTopicPartitions => {
+            let request = DescribeTopicPartitionsRequest::decode(buf, header.request_api_version)
+                .context("Failed to decode Describe Topic Partitions request body.")?;
+            _handle_describe_topic_partitions_request(&header, &request)
+        }
+        _ => {
+            panic!(
+                "Unknown API Key: {} should have been caught earlier.",
+                header.request_api_key
+            )
+        }
     }
 }
