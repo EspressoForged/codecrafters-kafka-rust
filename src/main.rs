@@ -79,10 +79,7 @@ fn handle_request(buf: &mut Bytes) -> Result<Bytes> {
             _handle_describe_topic_partitions_request(&header, &request)
         }
         _ => {
-            panic!(
-                "Unknown API Key: {} should have been caught earlier.",
-                header.request_api_key
-            )
+            Err(anyhow!("Unsupported API Key: {}", header.request_api_key))
         }
     }
 }
