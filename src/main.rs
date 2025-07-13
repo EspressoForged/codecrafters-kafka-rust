@@ -15,7 +15,7 @@ pub mod protocol;
 pub mod wire;
 
 use crate::protocol::messages::api_versions::handle_api_versions_request;
-use crate::protocol::messages::describe_topic_partitions::_handle_describe_topic_partitions_request;
+use crate::protocol::messages::describe_topic_partitions::handle_describe_topic_partitions_request;
 use crate::protocol::messages::fetch::handle_fetch_request;
 use crate::wire::{frame_message, unframe_message};
 
@@ -76,10 +76,8 @@ fn handle_request(buf: &mut Bytes) -> Result<Bytes> {
         kafka_protocol::messages::ApiKey::DescribeTopicPartitions => {
             let request = DescribeTopicPartitionsRequest::decode(buf, header.request_api_version)
                 .context("Failed to decode Describe Topic Partitions request body.")?;
-            _handle_describe_topic_partitions_request(&header, &request)
+            handle_describe_topic_partitions_request(&header, &request)
         }
-        _ => {
-            Err(anyhow!("Unsupported API Key: {}", header.request_api_key))
-        }
+        _ => Err(anyhow!("Unsupported API Key: {}", header.request_api_key)),
     }
 }

@@ -243,6 +243,10 @@ where
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+
+    pub fn inner(&self) -> &[T] {
+        &self.0
+    }
 }
 
 impl<T> KafkaSerializable for CompactArray<T>
