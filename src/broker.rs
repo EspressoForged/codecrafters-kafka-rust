@@ -3,9 +3,9 @@
 //! This module defines the Broker service, which is the main entry point for
 //! running the Kafka server.
 
-use crate::protocol::messages::api_versions::handle_api_versions_request;
-use crate::protocol::messages::describe_topic_partitions::handle_describe_topic_partitions_request;
-use crate::protocol::messages::fetch::handle_fetch_request;
+use crate::api::{
+    handle_api_versions_request, handle_describe_topic_partitions_request, handle_fetch_request,
+};
 use crate::transport::Connection;
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;

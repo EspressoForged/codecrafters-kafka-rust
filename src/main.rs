@@ -5,9 +5,9 @@
 use anyhow::Result;
 
 // Declare the top-level modules of the application.
+pub mod api;
 mod broker;
 pub mod metadata;
-pub mod protocol;
 pub mod transport;
 
 use broker::Broker;
