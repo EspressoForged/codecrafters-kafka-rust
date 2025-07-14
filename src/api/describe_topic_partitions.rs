@@ -1,4 +1,4 @@
-// src/protocol/messages/describe_topic_partitions.rs
+// src/api/describe_topic_partitions.rs
 
 use anyhow::Result;
 use bytes::{Bytes, BytesMut};

@@ -1,4 +1,4 @@
-// src/protocol/messages/fetch.rs
+// src/api/fetch.rs
 
 use anyhow::Result;
 use bytes::{Bytes, BytesMut};

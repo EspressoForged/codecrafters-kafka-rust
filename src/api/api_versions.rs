@@ -1,4 +1,4 @@
-// src/protocol/messages/api_versions.rs
+// src/api/api_versions.rs
 
 use anyhow::Result;
 use bytes::{Bytes, BytesMut};
