@@ -157,7 +157,6 @@ impl KafkaSerializable for CompactString {
 impl KafkaDeserializable for CompactString {
     fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
         let len_plus_one = Varint::read(buf)?;
-        eprintln!("CS-> len_plus_one: {}", len_plus_one.0);
         if len_plus_one.0 == 0 {
             return Err(KafkaError::InvalidCompactStringLength);
         }

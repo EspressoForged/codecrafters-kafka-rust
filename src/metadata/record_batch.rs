@@ -2,13 +2,17 @@
 
 use crate::{
     metadata::RecordType,
-    protocol::{types::UnsignedVarint, KafkaDeserializable, KafkaError, KafkaSerializable, Varint},
+    metadata::primitives::{_KafkaDeserializable, _UnsignedVarint, _Varint},
+    // protocol::{types::UnsignedVarint, KafkaDeserializable, KafkaError, KafkaSerializable, Varint},
+    protocol::KafkaError,
 };
 
 // use crate::{metadata::record::RecordType, protocol::Varint};
-use bytes::{Buf, BufMut, Bytes};
+use bytes::{Buf, Bytes};
 // use crc32c::crc32c;
 
+// TBD: Condense unused fields into a byte array for performance.
+// TBD: CRC check
 #[derive(Debug)]
 pub struct RecordBatch {
     _base_offset: i64,
@@ -26,7 +30,7 @@ pub struct RecordBatch {
     pub records: Vec<Record>,
 }
 
-impl KafkaDeserializable for RecordBatch {
+impl _KafkaDeserializable for RecordBatch {
     fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
         let _base_offset = bytes.get_i64();
         let _batch_length = bytes.get_i32();
@@ -66,30 +70,30 @@ impl KafkaDeserializable for RecordBatch {
 
 #[derive(Debug)]
 pub struct Record {
-    length: Varint,
+    length: _Varint,
     attributes: i8,
-    timestamp_delta: Varint,
-    offset_delta: Varint,
-    key_length: Varint,
+    timestamp_delta: _Varint,
+    offset_delta: _Varint,
+    key_length: _Varint,
     key: Vec<u8>,
-    value_length: Varint,
+    value_length: _Varint,
     pub value: RecordType,
-    headers_length: UnsignedVarint,
+    headers_length: _UnsignedVarint,
 }
-impl KafkaDeserializable for Record {
+impl _KafkaDeserializable for Record {
     fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
-        let length = Varint::read(bytes)?;
+        let length = _Varint::read(bytes)?;
         let attributes = bytes.get_i8();
-        let timestamp_delta = Varint::read(bytes)?;
-        let offset_delta = Varint::read(bytes)?;
-        let key_length = Varint::read(bytes)?;
+        let timestamp_delta = _Varint::read(bytes)?;
+        let offset_delta = _Varint::read(bytes)?;
+        let key_length = _Varint::read(bytes)?;
         let mut key = Vec::new();
         for _ in 0..key_length.0 {
             key.push(bytes.get_u8());
         }
-        let value_length = Varint::read(bytes)?;
+        let value_length = _Varint::read(bytes)?;
         let value = RecordType::new(bytes, value_length.0)?;
-        let headers_length = UnsignedVarint::read(bytes)?;
+        let headers_length = _UnsignedVarint::read(bytes)?;
 
         Ok(Self {
             length,
@@ -105,16 +109,16 @@ impl KafkaDeserializable for Record {
     }
 }
 
-impl KafkaSerializable for Record {
-    fn write(&self, bytes: &mut impl BufMut) {
-        self.length.write(bytes);
-        bytes.put_i8(self.attributes);
-        self.timestamp_delta.write(bytes);
-        self.offset_delta.write(bytes);
-        self.key_length.write(bytes);
-        bytes.put_slice(&self.key);
-        self.value_length.write(bytes);
-        self.value.write(bytes);
-        self.headers_length.write(bytes);
-    }
-}
+// impl KafkaSerializable for Record {
+//     fn write(&self, bytes: &mut impl BufMut) {
+//         self.length.write(bytes);
+//         bytes.put_i8(self.attributes);
+//         self.timestamp_delta.write(bytes);
+//         self.offset_delta.write(bytes);
+//         self.key_length.write(bytes);
+//         bytes.put_slice(&self.key);
+//         self.value_length.write(bytes);
+//         self.value.write(bytes);
+//         self.headers_length.write(bytes);
+//     }
+// }

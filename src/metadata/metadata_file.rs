@@ -1,20 +1,26 @@
 // src/metadata/metdata.rs
 
+use std::{
+    fs::File,
+    io::Read,
+};
+
+use bytes::{Buf, Bytes};
+use uuid::Uuid;
+
 use crate::{
     metadata::{PartitionRecord, RecordBatch, TopicRecord},
-    protocol::{KafkaDeserializable, KafkaError},
+    metadata::primitives::{_KafkaDeserializable},
+    // protocol::{KafkaDeserializable, KafkaError},
+    protocol::KafkaError,
 };
-use bytes::{Buf, Bytes};
-use std::fs::File;
-use std::io::Read;
-use uuid::Uuid;
 
 #[derive(Debug)]
 pub struct MetadataFile {
     pub record_batches: Vec<RecordBatch>,
 }
 
-impl KafkaDeserializable for MetadataFile {
+impl _KafkaDeserializable for MetadataFile {
     fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
         let mut record_batches = Vec::new();
         while bytes.has_remaining() {
@@ -38,7 +44,7 @@ pub fn read_partition_metadata(
     partition_id: i32,
 ) -> Result<MetadataFile, KafkaError> {
     let path = format!(
-        "/tmp/kraft-combined-logs/{topic_name}-{partition_id}/00000000000000000000.log" // topic_name, partition_id
+        "/tmp/kraft-combined-logs/{topic_name}-{partition_id}/00000000000000000000.log"
     );
     let mut bytes = read_metadata_bytes(path)?;
     MetadataFile::read(&mut bytes)
@@ -49,7 +55,7 @@ pub fn read_partition_metadata_as_bytes(
     partition_id: i32,
 ) -> Result<Bytes, KafkaError> {
     let path = format!(
-        "/tmp/kraft-combined-logs/{topic_name}-{partition_id}/00000000000000000000.log" // topic_name, partition_id
+        "/tmp/kraft-combined-logs/{topic_name}-{partition_id}/00000000000000000000.log"
     );
     read_metadata_bytes(path)
 }

@@ -26,7 +26,7 @@ pub fn handle_describe_topic_partitions_request(
         let (mut partitions_response, mut error_code, mut topic_id) = (vec![], 0, Uuid::nil());
         if let Some(topic_record) = metadata
             .get_topics()
-            .find(|t| t.topic_name == topic_req.name.0.as_str())
+            .find(|t| t.topic_name == topic_req.name)
         {
             topic_id = topic_record.uuid;
             let partitions: Vec<&PartitionRecord> =
@@ -38,15 +38,15 @@ pub fn handle_describe_topic_partitions_request(
             } else {
                 for partition_record in partitions {
                     let replica_nodes: Vec<BrokerId> = partition_record
-                        .replica_array
-                        .inner()
+                        .replica_array.0
+                        // .inner()
                         .iter()
                         .map(|&id| BrokerId(id))
                         .collect();
 
                     let isr_nodes: Vec<BrokerId> = partition_record
-                        .in_sync_replica_array
-                        .inner()
+                        .in_sync_replica_array.0
+                        // .inner()
                         .iter()
                         .map(|&id| BrokerId(id))
                         .collect();
