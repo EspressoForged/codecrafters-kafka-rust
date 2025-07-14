@@ -38,14 +38,16 @@ pub fn handle_describe_topic_partitions_request(
             } else {
                 for partition_record in partitions {
                     let replica_nodes: Vec<BrokerId> = partition_record
-                        .replica_array.0
+                        .replica_array
+                        .0
                         // .inner()
                         .iter()
                         .map(|&id| BrokerId(id))
                         .collect();
 
                     let isr_nodes: Vec<BrokerId> = partition_record
-                        .in_sync_replica_array.0
+                        .in_sync_replica_array
+                        .0
                         // .inner()
                         .iter()
                         .map(|&id| BrokerId(id))

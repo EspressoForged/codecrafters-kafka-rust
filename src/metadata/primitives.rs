@@ -26,7 +26,7 @@ use crate::protocol::error::KafkaError;
 
 //     /// The bytes representing a string were not valid UTF-8.
 //     #[error("data is not valid UTF-8")]
-//     InvalidUtf8String,    
+//     InvalidUtf8String,
 // }
 
 /// A trait for types that can be deserialized from the Kafka protocol format.
@@ -137,7 +137,7 @@ impl _KafkaDeserializable for _CompactString {
         let str_bytes = buf.copy_to_bytes(len);
         let string = String::from_utf8(str_bytes.to_vec())
             // .map_err(|_| KafkaError::InvalidUtf8String)?;
-            .map_err(|_| KafkaError::InvalidCompactStringLength)?;  // Placeholder error.
+            .map_err(|_| KafkaError::InvalidCompactStringLength)?; // Placeholder error.
         Ok(_CompactString(string))
     }
 }
@@ -179,7 +179,8 @@ where
 
 impl<T> Deref for _CompactArray<T>
 where
-    T: _KafkaDeserializable {
+    T: _KafkaDeserializable,
+{
     type Target = [T];
 
     fn deref(&self) -> &Self::Target {

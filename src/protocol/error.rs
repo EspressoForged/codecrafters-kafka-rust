@@ -18,7 +18,7 @@ pub enum KafkaError {
     /// A byte sequence that was expected to be a valid UTF-8 string was not.
     #[error("invalid UTF-8 sequence in string")]
     InvalidUtf8FromString(#[from] std::string::FromUtf8Error),
-    
+
     #[error("invalid UTF-8 sequence in string")]
     InvalidUtf8FromStr(#[from] std::str::Utf8Error),
 

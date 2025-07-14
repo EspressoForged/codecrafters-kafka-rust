@@ -10,14 +10,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task;
 
-pub mod metadata;
-pub mod protocol;
-pub mod wire;
-
 use crate::protocol::messages::api_versions::handle_api_versions_request;
 use crate::protocol::messages::describe_topic_partitions::handle_describe_topic_partitions_request;
 use crate::protocol::messages::fetch::handle_fetch_request;
 use crate::wire::{frame_message, unframe_message};
+
+pub mod metadata;
+pub mod protocol;
+pub mod wire;
 
 #[tokio::main]
 async fn main() -> Result<()> {

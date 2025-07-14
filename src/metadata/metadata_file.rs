@@ -1,17 +1,13 @@
 // src/metadata/metdata.rs
 
-use std::{
-    fs::File,
-    io::Read,
-};
+use std::{fs::File, io::Read};
 
 use bytes::{Buf, Bytes};
 use uuid::Uuid;
 
 use crate::{
+    metadata::primitives::_KafkaDeserializable,
     metadata::{PartitionRecord, RecordBatch, TopicRecord},
-    metadata::primitives::{_KafkaDeserializable},
-    // protocol::{KafkaDeserializable, KafkaError},
     protocol::KafkaError,
 };
 
@@ -43,9 +39,8 @@ pub fn read_partition_metadata(
     topic_name: &str,
     partition_id: i32,
 ) -> Result<MetadataFile, KafkaError> {
-    let path = format!(
-        "/tmp/kraft-combined-logs/{topic_name}-{partition_id}/00000000000000000000.log"
-    );
+    let path =
+        format!("/tmp/kraft-combined-logs/{topic_name}-{partition_id}/00000000000000000000.log");
     let mut bytes = read_metadata_bytes(path)?;
     MetadataFile::read(&mut bytes)
 }
@@ -54,9 +49,8 @@ pub fn read_partition_metadata_as_bytes(
     topic_name: &str,
     partition_id: i32,
 ) -> Result<Bytes, KafkaError> {
-    let path = format!(
-        "/tmp/kraft-combined-logs/{topic_name}-{partition_id}/00000000000000000000.log"
-    );
+    let path =
+        format!("/tmp/kraft-combined-logs/{topic_name}-{partition_id}/00000000000000000000.log");
     read_metadata_bytes(path)
 }
 
