@@ -1,8 +1,8 @@
 // src/metadata/record.rs
 
-use crate::{
-    metadata::primitives::{_CompactArray, _KafkaDeserializable, _UnsignedVarint},
-    protocol::KafkaError,
+use crate::metadata::{
+    error::PrimitiveError,
+    primitives::{CompactArray, FromKafkaBytes, UnsignedVarint},
 };
 use bytes::{Buf, Bytes};
 use kafka_protocol::{messages::TopicName, protocol::StrBytes};
@@ -16,11 +16,11 @@ pub enum RecordType {
 }
 
 impl RecordType {
-    pub fn new(bytes: &mut Bytes, length: i32) -> Result<Self, KafkaError> {
+    pub fn new(bytes: &mut Bytes, length: i32) -> Result<Self, PrimitiveError> {
         let record_type = bytes.as_ref()[1] as i8;
         let record = match record_type {
-            2 => RecordType::Topic(TopicRecord::read(bytes)?),
-            3 => RecordType::Partition(PartitionRecord::read(bytes)?),
+            2 => RecordType::Topic(TopicRecord::from_kafka_bytes(bytes)?),
+            3 => RecordType::Partition(PartitionRecord::from_kafka_bytes(bytes)?),
             _ => RecordType::RawBytes(RawBytesRecord::new(bytes, length)),
         };
         Ok(record)
@@ -67,15 +67,15 @@ pub struct TopicRecord {
     _tagged_fields_count: u8,
 }
 
-impl _KafkaDeserializable for TopicRecord {
-    fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
+impl FromKafkaBytes for TopicRecord {
+    fn from_kafka_bytes(bytes: &mut Bytes) -> Result<Self, PrimitiveError> {
         let _frame_version = bytes.get_i8();
         let _record_type = bytes.get_i8();
         let _version = bytes.get_i8();
-        let name_length = _UnsignedVarint::read(bytes)?;
+        let name_length = UnsignedVarint::from_kafka_bytes(bytes)?;
         let buf = bytes.copy_to_bytes((name_length.0 - 1) as usize);
         let topic_name = TopicName(StrBytes::from_utf8(buf)?);
-        let uuid = Uuid::read(bytes)?;
+        let uuid = Uuid::from_kafka_bytes(bytes)?;
         let _tagged_fields_count = bytes.get_u8();
 
         Ok(Self {
@@ -96,34 +96,34 @@ pub struct PartitionRecord {
     _version: i8,
     pub partition_id: i32,
     pub topic_uuid: Uuid,
-    pub replica_array: _CompactArray<i32>,
-    pub in_sync_replica_array: _CompactArray<i32>,
-    pub removing_replica_array: _CompactArray<i32>,
-    pub adding_replica_array: _CompactArray<i32>,
+    pub replica_array: CompactArray<i32>,
+    pub in_sync_replica_array: CompactArray<i32>,
+    pub removing_replica_array: CompactArray<i32>,
+    pub adding_replica_array: CompactArray<i32>,
     pub leader_id: i32,
     pub leader_epoch: i32,
     pub partition_epoch: i32,
-    pub directories_array: _CompactArray<Uuid>,
-    pub tagged_fields_count: _UnsignedVarint,
+    pub directories_array: CompactArray<Uuid>,
+    pub tagged_fields_count: UnsignedVarint,
 }
 
-impl _KafkaDeserializable for PartitionRecord {
-    fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
+impl FromKafkaBytes for PartitionRecord {
+    fn from_kafka_bytes(bytes: &mut Bytes) -> Result<Self, PrimitiveError> {
         Ok(Self {
             _frame_version: bytes.get_i8(),
             _record_type: bytes.get_i8(),
             _version: bytes.get_i8(),
             partition_id: bytes.get_i32(),
-            topic_uuid: Uuid::read(bytes)?,
-            replica_array: _CompactArray::<i32>::read(bytes)?,
-            in_sync_replica_array: _CompactArray::<i32>::read(bytes)?,
-            removing_replica_array: _CompactArray::<i32>::read(bytes)?,
-            adding_replica_array: _CompactArray::<i32>::read(bytes)?,
+            topic_uuid: Uuid::from_kafka_bytes(bytes)?,
+            replica_array: CompactArray::<i32>::from_kafka_bytes(bytes)?,
+            in_sync_replica_array: CompactArray::<i32>::from_kafka_bytes(bytes)?,
+            removing_replica_array: CompactArray::<i32>::from_kafka_bytes(bytes)?,
+            adding_replica_array: CompactArray::<i32>::from_kafka_bytes(bytes)?,
             leader_id: bytes.get_i32(),
             leader_epoch: bytes.get_i32(),
             partition_epoch: bytes.get_i32(),
-            directories_array: _CompactArray::<Uuid>::read(bytes)?,
-            tagged_fields_count: _UnsignedVarint::read(bytes)?,
+            directories_array: CompactArray::<Uuid>::from_kafka_bytes(bytes)?,
+            tagged_fields_count: UnsignedVarint::from_kafka_bytes(bytes)?,
         })
     }
 }

@@ -1,9 +1,9 @@
 // src/metadata/record_batch.rs
 
-use crate::{
-    metadata::primitives::{_KafkaDeserializable, _UnsignedVarint, _Varint},
-    metadata::RecordType,
-    protocol::KafkaError,
+use crate::metadata::{
+    error::PrimitiveError,
+    primitives::{FromKafkaBytes, UnsignedVarint, Varint},
+    RecordType,
 };
 
 use bytes::{Buf, Bytes};
@@ -27,8 +27,8 @@ pub struct RecordBatch {
     pub records: Vec<Record>,
 }
 
-impl _KafkaDeserializable for RecordBatch {
-    fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
+impl FromKafkaBytes for RecordBatch {
+    fn from_kafka_bytes(bytes: &mut Bytes) -> Result<Self, PrimitiveError> {
         let _base_offset = bytes.get_i64();
         let _batch_length = bytes.get_i32();
         let _partition_leader_epoch = bytes.get_i32();
@@ -44,7 +44,7 @@ impl _KafkaDeserializable for RecordBatch {
         let records_length = bytes.get_i32();
         let mut records = vec![];
         for _ in 0..records_length {
-            let record = Record::read(bytes)?;
+            let record = Record::from_kafka_bytes(bytes)?;
             records.push(record);
         }
         Ok(Self {
@@ -67,30 +67,30 @@ impl _KafkaDeserializable for RecordBatch {
 
 #[derive(Debug)]
 pub struct Record {
-    _length: _Varint,
+    _length: Varint,
     _attributes: i8,
-    _timestamp_delta: _Varint,
-    _offset_delta: _Varint,
-    _key_length: _Varint,
+    _timestamp_delta: Varint,
+    _offset_delta: Varint,
+    _key_length: Varint,
     _key: Vec<u8>,
-    _value_length: _Varint,
+    _value_length: Varint,
     pub value: RecordType,
-    _headers_length: _UnsignedVarint,
+    _headers_length: UnsignedVarint,
 }
-impl _KafkaDeserializable for Record {
-    fn read(bytes: &mut Bytes) -> Result<Self, KafkaError> {
-        let _length = _Varint::read(bytes)?;
+impl FromKafkaBytes for Record {
+    fn from_kafka_bytes(bytes: &mut Bytes) -> Result<Self, PrimitiveError> {
+        let _length = Varint::from_kafka_bytes(bytes)?;
         let _attributes = bytes.get_i8();
-        let _timestamp_delta = _Varint::read(bytes)?;
-        let _offset_delta = _Varint::read(bytes)?;
-        let _key_length = _Varint::read(bytes)?;
+        let _timestamp_delta = Varint::from_kafka_bytes(bytes)?;
+        let _offset_delta = Varint::from_kafka_bytes(bytes)?;
+        let _key_length = Varint::from_kafka_bytes(bytes)?;
         let mut _key = Vec::new();
         for _ in 0.._key_length.0 {
             _key.push(bytes.get_u8());
         }
-        let _value_length = _Varint::read(bytes)?;
+        let _value_length = Varint::from_kafka_bytes(bytes)?;
         let value = RecordType::new(bytes, _value_length.0)?;
-        let _headers_length = _UnsignedVarint::read(bytes)?;
+        let _headers_length = UnsignedVarint::from_kafka_bytes(bytes)?;
 
         Ok(Self {
             _length,

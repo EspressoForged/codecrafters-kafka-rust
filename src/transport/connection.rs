@@ -25,7 +25,11 @@ impl Connection {
                 return Ok(Some(frame));
             }
             if self.stream.read_buf(&mut self.buffer).await? == 0 {
-                return if self.buffer.is_empty() { Ok(None) } else { Err(anyhow!("Connection reset by peer")) };
+                return if self.buffer.is_empty() {
+                    Ok(None)
+                } else {
+                    Err(anyhow!("Connection reset by peer"))
+                };
             }
         }
     }
@@ -45,10 +49,14 @@ fn frame_message(bytes: &Bytes) -> Bytes {
 }
 
 fn unframe_message(buf: &mut BytesMut) -> Option<Bytes> {
-    if buf.len() < 4 { return None; }
+    if buf.len() < 4 {
+        return None;
+    }
     let len = i32::from_be_bytes(buf[..4].try_into().unwrap()) as usize;
     if buf.len() >= len + 4 {
         buf.advance(4);
         Some(buf.split_to(len).freeze())
-    } else { None }
+    } else {
+        None
+    }
 }

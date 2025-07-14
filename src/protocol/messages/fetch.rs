@@ -1,7 +1,5 @@
 // src/protocol/messages/fetch.rs
 
-use crate::metadata::{read_cluster_metadata, read_partition_metadata_as_bytes};
-
 use anyhow::Result;
 use bytes::{Bytes, BytesMut};
 use kafka_protocol::messages::{
@@ -9,6 +7,8 @@ use kafka_protocol::messages::{
     FetchRequest, FetchResponse, RequestHeader, ResponseHeader,
 };
 use kafka_protocol::protocol::Encodable;
+
+use crate::metadata::{read_cluster_metadata, read_partition_metadata_as_bytes};
 
 pub fn handle_fetch_request(
     request_header: &RequestHeader,

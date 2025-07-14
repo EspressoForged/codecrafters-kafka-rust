@@ -1,48 +1,33 @@
 // src/metadata/primitives.rs
 
-use std::ops::Deref;
+//! This module defines the `FromKafkaBytes` trait and provides implementations for
+//! Kafka's primitive data types.
 
+use super::error::PrimitiveError;
 use bytes::{Buf, Bytes};
-// use thiserror::Error;
+use std::ops::Deref;
 use uuid::Uuid;
 
-use crate::protocol::error::KafkaError;
-
-// #[derive(Error, Debug, PartialEq, Eq)]
-// pub enum PrimitiveError {
-//     /// Not enough bytes were available in the buffer to read a complete value.
-//     #[error("not enough bytes in buffer to read value")]
-//     InsufficientData,
-
-//     /// A `VARINT` or `UNSIGNED_VARINT` was detected to be longer than the
-//     /// maximum of 5 bytes that is allowed for a 32-bit value.
-//     #[error("varint is too long, it exceeds the maximum size")]
-//     VarintTooLong,
-
-//     /// A non-nullable `COMPACT_ARRAY` had a length of 0, which is reserved for
-//     /// nullable compact arrays to indicate `null`.
-//     #[error("invalid length for a non-nullable array (length was 0)")]
-//     InvalidArrayLength,
-
-//     /// The bytes representing a string were not valid UTF-8.
-//     #[error("data is not valid UTF-8")]
-//     InvalidUtf8String,
-// }
-
 /// A trait for types that can be deserialized from the Kafka protocol format.
-pub trait _KafkaDeserializable: Sized {
+pub trait FromKafkaBytes: Sized {
     /// Reads an instance of the type from the buffer.
-    ///
-    /// On success, the buffer is advanced by the number of bytes read.
-    /// On failure, the buffer's position may be indeterminate.
-    fn read(buf: &mut Bytes) -> Result<Self, KafkaError>;
+    fn from_kafka_bytes(buf: &mut Bytes) -> Result<Self, PrimitiveError>;
 }
 
-/// Implementation of XXXX for Uuid
-impl _KafkaDeserializable for Uuid {
-    fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
+impl FromKafkaBytes for i32 {
+    fn from_kafka_bytes(buf: &mut Bytes) -> Result<Self, PrimitiveError> {
+        if buf.remaining() < 4 {
+            Err(PrimitiveError::InsufficientData)
+        } else {
+            Ok(buf.get_i32())
+        }
+    }
+}
+
+impl FromKafkaBytes for Uuid {
+    fn from_kafka_bytes(buf: &mut Bytes) -> Result<Self, PrimitiveError> {
         if buf.remaining() < 16 {
-            return Err(KafkaError::InsufficientData);
+            return Err(PrimitiveError::InsufficientData);
         }
         let mut arr = [0u8; 16];
         buf.copy_to_slice(&mut arr);
@@ -50,158 +35,106 @@ impl _KafkaDeserializable for Uuid {
     }
 }
 
-impl _KafkaDeserializable for i32 {
-    /// Decodes a big-endian 4-byte signed integer.
-    fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        if buf.remaining() < 4 {
-            Err(KafkaError::InsufficientData)
-        } else {
-            Ok(buf.get_i32())
-        }
-    }
-}
+// --- Primitive Wrapper Types ---
 
-/// Wrapper struct for an u32 varint.
+/// Wrapper for a u32 decoded as an `UNSIGNED_VARINT`.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub struct _UnsignedVarint(pub u32);
+pub struct UnsignedVarint(pub u32);
 
-impl _UnsignedVarint {
-    pub fn value(&self) -> &u32 {
-        &self.0
+impl UnsignedVarint {
+    pub fn value(&self) -> u32 {
+        self.0
     }
 }
 
-/// Implements UNSIGNED_VARINT deserialization for u32.
-impl _KafkaDeserializable for _UnsignedVarint {
-    fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
+impl FromKafkaBytes for UnsignedVarint {
+    fn from_kafka_bytes(buf: &mut Bytes) -> Result<Self, PrimitiveError> {
         let mut value = 0u32;
         let mut shift = 0;
-
-        loop {
+        let mut bytes_read = 0;
+        while buf.has_remaining() {
             let byte = buf.get_u8();
+            bytes_read += 1;
             value |= ((byte & 0x7F) as u32) << shift;
             if byte & 0x80 == 0 {
-                break;
+                return Ok(Self(value));
+            } else if bytes_read >= 5 {
+                return Err(PrimitiveError::VarintTooLong);
             }
             shift += 7;
         }
-        Ok(Self(value))
+        Err(PrimitiveError::InsufficientData)
     }
 }
 
-impl Deref for _UnsignedVarint {
-    type Target = u32;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-/// Wrapper struct for an i32 varint.
+/// Wrapper for an i32 decoded as a `VARINT` (zig-zag encoded).
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub struct _Varint(pub i32);
+pub struct Varint(pub i32);
 
-/// Implements VARINT deserialization for i32 using zig-zag encoding.
-impl _KafkaDeserializable for _Varint {
-    fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        let zigzag = _UnsignedVarint::read(buf)?;
+impl FromKafkaBytes for Varint {
+    fn from_kafka_bytes(buf: &mut Bytes) -> Result<Self, PrimitiveError> {
+        let zigzag = UnsignedVarint::from_kafka_bytes(buf)?;
         let value = (zigzag.0 >> 1) as i32 ^ -((zigzag.0 & 1) as i32);
-        Ok(_Varint(value))
+        Ok(Varint(value))
     }
 }
 
-impl Deref for _Varint {
-    type Target = i32;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
+/// Wrapper for a `String` decoded from the `COMPACT_STRING` format.
 #[derive(Debug, PartialEq, Eq, Clone, Default)]
-pub struct _CompactString(pub String);
+pub struct CompactString(pub String);
 
-impl _KafkaDeserializable for _CompactString {
-    /// Decodes a `COMPACT_STRING`.
-    ///
-    /// The length is encoded as `len + 1` using an `UnsignedVarint`, followed by the UTF-8 bytes.
-    fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        let len_plus_one = *_UnsignedVarint::read(buf)?.value();
+impl FromKafkaBytes for CompactString {
+    fn from_kafka_bytes(buf: &mut Bytes) -> Result<Self, PrimitiveError> {
+        let len_plus_one = UnsignedVarint::from_kafka_bytes(buf)?.value();
         if len_plus_one == 0 {
-            return Err(KafkaError::InvalidArrayLength); // Or handle as null if needed
+            return Err(PrimitiveError::InvalidCompactLength);
         }
         let len = (len_plus_one - 1) as usize;
         if buf.remaining() < len {
-            return Err(KafkaError::InsufficientData);
+            return Err(PrimitiveError::InsufficientData);
         }
         let str_bytes = buf.copy_to_bytes(len);
-        let string = String::from_utf8(str_bytes.to_vec())
-            // .map_err(|_| KafkaError::InvalidUtf8String)?;
-            .map_err(|_| KafkaError::InvalidCompactStringLength)?; // Placeholder error.
-        Ok(_CompactString(string))
+        let string =
+            String::from_utf8(str_bytes.to_vec()).map_err(|_| PrimitiveError::InvalidUtf8String)?;
+        Ok(CompactString(string))
     }
 }
 
-/// Allows a `&_CompactString` to be used where a `&str` is expected.
-impl Deref for _CompactString {
+impl Deref for CompactString {
     type Target = str;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-/// A sequence of items, decoded from a compact format.
-///
-/// This represents a non-nullable array. The length is encoded as `len + 1`
-/// using an [`UnsignedVarint`], followed by the elements.
+/// A non-nullable sequence of items decoded from the `COMPACT_ARRAY` format.
 #[derive(Debug, PartialEq, Eq, Clone, Default)]
-pub struct _CompactArray<T: _KafkaDeserializable>(pub Vec<T>);
+pub struct CompactArray<T: FromKafkaBytes>(pub Vec<T>);
 
-impl<T> _CompactArray<T>
-where
-    T: _KafkaDeserializable,
-{
-    /// Appends an element to the back of the array.
-    pub fn push(&mut self, t: T) {
-        self.0.push(t);
-    }
-
-    /// Returns the number of elements in the array.
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    /// Returns `true` if the array contains no elements.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-}
-
-impl<T> Deref for _CompactArray<T>
-where
-    T: _KafkaDeserializable,
-{
-    type Target = [T];
-
-    fn deref(&self) -> &Self::Target {
+impl<T: FromKafkaBytes> CompactArray<T> {
+    pub fn value(&self) -> &[T] {
         &self.0
     }
 }
 
-impl<T> _KafkaDeserializable for _CompactArray<T>
-where
-    T: _KafkaDeserializable,
-{
-    fn read(buf: &mut Bytes) -> Result<Self, KafkaError> {
-        let len_plus_one = *_UnsignedVarint::read(buf)?.value();
+impl<T: FromKafkaBytes> FromKafkaBytes for CompactArray<T> {
+    fn from_kafka_bytes(buf: &mut Bytes) -> Result<Self, PrimitiveError> {
+        let len_plus_one = UnsignedVarint::from_kafka_bytes(buf)?.value();
         if len_plus_one == 0 {
-            return Err(KafkaError::InvalidArrayLength);
+            return Err(PrimitiveError::InvalidCompactLength);
         }
         let len = (len_plus_one - 1) as usize;
         let mut items = Vec::with_capacity(len);
         for _ in 0..len {
-            items.push(T::read(buf)?);
+            items.push(T::from_kafka_bytes(buf)?);
         }
-        Ok(_CompactArray(items))
+        Ok(CompactArray(items))
+    }
+}
+
+impl<T: FromKafkaBytes> Deref for CompactArray<T> {
+    type Target = [T];
+    fn deref(&self) -> &Self::Target {
+        &self.0
     }
 }

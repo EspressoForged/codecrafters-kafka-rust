@@ -1,7 +1,5 @@
 // src/protocol/messages/describe_topic_partitions.rs
 
-use crate::metadata::{read_cluster_metadata, PartitionRecord};
-
 use anyhow::Result;
 use bytes::{Bytes, BytesMut};
 use kafka_protocol::{
@@ -15,6 +13,8 @@ use kafka_protocol::{
     protocol::Encodable,
 };
 use uuid::Uuid;
+
+use crate::metadata::{read_cluster_metadata, PartitionRecord};
 
 pub fn handle_describe_topic_partitions_request(
     request_header: &RequestHeader,
@@ -39,16 +39,14 @@ pub fn handle_describe_topic_partitions_request(
                 for partition_record in partitions {
                     let replica_nodes: Vec<BrokerId> = partition_record
                         .replica_array
-                        .0
-                        // .inner()
+                        .value()
                         .iter()
                         .map(|&id| BrokerId(id))
                         .collect();
 
                     let isr_nodes: Vec<BrokerId> = partition_record
                         .in_sync_replica_array
-                        .0
-                        // .inner()
+                        .value()
                         .iter()
                         .map(|&id| BrokerId(id))
                         .collect();

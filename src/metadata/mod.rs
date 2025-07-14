@@ -1,5 +1,6 @@
 // src/metadata/mod.rs
 
+mod error;
 pub mod metadata_file;
 mod primitives;
 pub mod record_batch;
